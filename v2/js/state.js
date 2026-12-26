@@ -30,6 +30,17 @@ let state = {
     //   notes, original, loading, loadError, notFound, saving,
     //   confirmingDelete, deleting, returnBack }.
     addClimb: null,
+
+    // Training session screen (M4). { sessionId, sessionType, isNew, date,
+    //   savedDate, rating, notes, sets (oldest first), pending (exercises
+    //   added but not logged), open (the exercise whose card is open),
+    //   entry { reps, weight (text) } for the next set, entryTouched,
+    //   last { [exercise]: { reps, weight, date } | null | 'loading' },
+    //   editing { trainingId, reps, weight, saving } | null,
+    //   confirmingDelete (a set's ID) | null, deleting, loading, loadError,
+    //   notFound, dirty, saving, logging }. null = none open.
+    training: null,
+    exercises: null,           // active exercise names; null = not loaded yet
 };
 
 export function get() {

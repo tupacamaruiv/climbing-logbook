@@ -5,14 +5,16 @@
 import * as state from './state.js';
 import * as db from './db.js';
 import * as router from './router.js';
-import { SESSION_FIELDS, CLIMB_FIELDS, validate } from './fields.js';
+import { SESSION_FIELDS, CLIMB_FIELDS, TRAINING_FIELDS, validate } from './fields.js';
 import { localToday, climbName } from './logic/format.js';
 import { notesForEditing, notesForSaving } from './logic/notes.js';
+import { startingEntry, stepReps, stepWeight, parseWeight, formatWeight } from './logic/steppers.js';
 import { showStatus } from './components/status.js';
 import * as loginScreen from './screens/login.js';
 import * as homeScreen from './screens/home.js';
 import * as climbingScreen from './screens/climbing-session.js';
 import * as addClimbScreen from './screens/add-climb.js';
+import * as trainingScreen from './screens/training-session.js';
 import * as placeholderScreen from './screens/placeholder.js';
 
 const root = document.getElementById('app');
@@ -46,26 +48,37 @@ function render(s) {
             placeholder('All Sessions', 'The full session list arrives in M5.');
             break;
         case 'newTraining':
-            placeholder('Training Session', 'Logging a training session arrives in M4.');
+            if (s.training) renderTraining(s);
             break;
         case 'newClimbing':
+            if (s.climbing) renderClimbing(s);
+            break;
         case 'session':
-            if (!s.climbing) break;
-            if (s.climbing.sessionType === 'training') {
-                placeholder('Training Session', 'Opening a training session arrives in M4.');
-                break;
-            }
-            climbingScreen.render(root, {
-                today: localToday(),
-                session: s.climbing,
-                locations: s.locations,
-            }, climbingActions);
+            // A session opens as a climbing draft until it loads; a training one then moves to s.training.
+            if (s.training) renderTraining(s);
+            else if (s.climbing) renderClimbing(s);
             break;
         case 'addClimb':
         case 'editClimb':
             if (s.addClimb) addClimbScreen.render(root, { form: s.addClimb }, addClimbActions);
             break;
     }
+}
+
+function renderClimbing(s) {
+    climbingScreen.render(root, {
+        today: localToday(),
+        session: s.climbing,
+        locations: s.locations,
+    }, climbingActions);
+}
+
+function renderTraining(s) {
+    trainingScreen.render(root, {
+        today: localToday(),
+        session: s.training,
+        exercises: s.exercises,
+    }, trainingActions);
 }
 
 function placeholder(title, text) {
@@ -153,6 +166,13 @@ async function loadSession(sessionId) {
             updateClimbing({ loading: false, notFound: true });
             return;
         }
+        if (session.sessionType === 'training') {
+            // The loading draft was a guess: hand the session to the training screen.
+            state.set({ climbing: null, training: trainingFromSession(session) });
+            loadExercises();
+            openFirstExercise();
+            return;
+        }
         updateClimbing({
             ...session,
             notes: notesForEditing(session.notes),
@@ -226,6 +246,339 @@ const climbingActions = {
     },
     openClimb(climbId) {
         router.go('editClimb', { sessionId: state.get().climbing.sessionId, climbId });
+    },
+};
+
+// ---- Training session ----
+// Works like the climbing session (decided 2026-12-26): tapping Start writes
+// nothing; the session is first saved on the first Log Set (a set needs a
+// saved session to attach to) or on Save Session. Sets are optional, so a
+// rating and Training Notes alone can be saved. Training Notes start blank.
+//
+// Exercises are added with Add Exercise. An exercise with no sets logged
+// lives only on screen (`pending`) and is gone when you leave.
+
+function newTrainingDraft() {
+    return {
+        sessionId: null,
+        sessionType: 'training',
+        isNew: true,
+        date: localToday(),
+        savedDate: null,
+        rating: null,
+        notes: '',
+        sets: [],
+        pending: [],
+        open: null,
+        entry: { reps: null, weight: '' },
+        entryTouched: false,
+        last: {},
+        editing: null,
+        confirmingDelete: null,
+        deleting: false,
+        loading: false, loadError: null, notFound: false,
+        dirty: false,
+        saving: false,
+        logging: false,
+    };
+}
+
+function trainingFromSession(session) {
+    return {
+        ...newTrainingDraft(),
+        sessionId: session.sessionId,
+        isNew: false,
+        date: session.date,
+        savedDate: session.date,
+        rating: session.rating,
+        notes: session.notes || '',
+        sets: session.sets,
+    };
+}
+
+function updateTraining(patch, opts) {
+    const t = state.get().training;
+    if (t) state.set({ training: { ...t, ...patch } }, opts);
+}
+
+/** A past session opens with its first exercise's card, so its sets are one tap from editing. */
+function openFirstExercise() {
+    const t = state.get().training;
+    if (t && t.sets.length) openExercise(t.sets[0].exercise);
+}
+
+/** Opens an exercise's card (collapsing the open one) and starts the next set's steppers. */
+function openExercise(name) {
+    const t = state.get().training;
+    const last = t.last[name];
+    updateTraining({
+        open: name,
+        editing: null,
+        entry: startingEntry(name, t.sets, last && last !== 'loading' ? last : null),
+        entryTouched: false,
+    });
+    if (last === undefined) loadLast(name);
+}
+
+/** Fetches the exercise's "Last:" set; fills the steppers if nothing was tapped meanwhile. */
+async function loadLast(name) {
+    const t = state.get().training;
+    const date = t.date;
+    updateTraining({ last: { ...t.last, [name]: 'loading' } });
+    try {
+        const last = await db.getLastSet(name, date);
+        const now = state.get().training;
+        if (!now || now.date !== date) return;   // left, or the date changed (which reloads it)
+        const patch = { last: { ...now.last, [name]: last } };
+        if (now.open === name && !now.entryTouched && !now.sets.some(x => x.exercise === name)) {
+            patch.entry = startingEntry(name, now.sets, last);
+        }
+        updateTraining(patch);
+    } catch (err) {
+        const now = state.get().training;
+        if (now) {
+            const { [name]: _, ...rest } = now.last;   // forget it, so reopening retries
+            updateTraining({ last: rest });
+        }
+        handleDbError(err);
+    }
+}
+
+/** Saves the session on screen (insert when new, update otherwise). Returns its ID, or null on failure. */
+async function saveTraining() {
+    const t = state.get().training;
+    if (!t || t.saving) return null;
+    const session = {
+        sessionId: t.isNew ? db.newId('S') : t.sessionId,
+        sessionType: 'training',
+        date: t.date,
+        location: null,
+        rating: t.rating,
+        notes: t.notes.trim() || null,
+    };
+    const problem = validate(SESSION_FIELDS, session);
+    if (problem) {
+        showStatus(problem, 'error');
+        return null;
+    }
+    updateTraining({ saving: true });
+    try {
+        const saved = t.isNew ? await db.createSession(session) : await db.updateSession(session);
+        // Every set keeps its session's date.
+        if (!t.isNew && t.sets.length && t.savedDate !== saved.date) {
+            await db.moveSessionSets(saved.sessionId, saved.date);
+            const now = state.get().training;
+            if (now) updateTraining({ sets: now.sets.map(x => ({ ...x, date: saved.date })) }, { quiet: true });
+        }
+        const typedMeanwhile = state.get().training?.notes !== t.notes;
+        updateTraining({
+            sessionId: saved.sessionId, isNew: false, savedDate: saved.date,
+            dirty: typedMeanwhile, saving: false,
+        });
+        return saved.sessionId;
+    } catch (err) {
+        updateTraining({ saving: false });
+        handleDbError(err);
+        return null;
+    }
+}
+
+/** Steps or types the next set's values ('entry') or the edited set's ('edit'). */
+function patchValues(target, change) {
+    const t = state.get().training;
+    if (target === 'entry') return { entry: { ...t.entry, ...change(t.entry) }, entryTouched: true };
+    return { editing: { ...t.editing, ...change(t.editing) } };
+}
+
+function editChanged(t) {
+    const e = t.editing;
+    if (!e) return false;
+    const set = t.sets.find(x => x.trainingId === e.trainingId);
+    return !!set && (e.reps !== (set.reps ?? null) || e.weight.trim() !== formatWeight(set.weight));
+}
+
+function setValues(src) {
+    return { reps: src.reps, weight: parseWeight(src.weight) };
+}
+
+/** The first problem with a set's reps and weight, or null. */
+function setProblem(values) {
+    if (Number.isNaN(values.weight)) return 'Enter a weight like 120 or 32.5';
+    return validate(TRAINING_FIELDS.filter(f => f.prop === 'reps' || f.prop === 'weight'), values);
+}
+
+const trainingActions = {
+    back() {
+        const t = state.get().training;
+        if ((t?.dirty || (t && editChanged(t))) && !confirm('Leave without saving your changes to this session?')) return;
+        router.go('home');
+    },
+    setDate(date) {
+        const t = state.get().training;
+        if (date === t.date) return;
+        // "Last:" means before the session's date, so it's fetched again.
+        updateTraining({ date, dirty: true, last: {} });
+        if (t.open) loadLast(t.open);
+    },
+    setRating: (rating) => updateTraining({ rating, dirty: true }),
+    setNotes: (notes) => updateTraining({ notes, dirty: true }, { quiet: true }),
+    retry: () => loadSession(state.get().training?.sessionId ?? state.get().climbing.sessionId),
+
+    addExercise(name) {
+        const t = state.get().training;
+        if (!t.sets.some(x => x.exercise === name) && !t.pending.includes(name)) {
+            updateTraining({ pending: [...t.pending, name] }, { quiet: true });
+        }
+        openExercise(name);
+    },
+    changeExercise(from, to) {
+        const t = state.get().training;
+        if (from === to) return;
+        if (t.sets.some(x => x.exercise === from)) return;   // only an empty card can change
+        const pending = t.pending.filter(p => p !== from && p !== to);
+        updateTraining({ pending: t.sets.some(x => x.exercise === to) ? pending : [...pending, to] }, { quiet: true });
+        openExercise(to);
+    },
+    removeExercise(name) {
+        const t = state.get().training;
+        if (t.sets.some(x => x.exercise === name)) return;
+        updateTraining({ pending: t.pending.filter(p => p !== name), open: t.open === name ? null : t.open });
+    },
+    openExercise(name) {
+        const t = state.get().training;
+        if (editChanged(t) && !confirm('Discard your changes to this set?')) return;
+        openExercise(name);
+    },
+
+    stepReps: (target, delta) => updateTraining(patchValues(target, v => ({ reps: stepReps(v.reps, delta) }))),
+    stepWeight: (target, delta) => updateTraining(patchValues(target, v => ({ weight: stepWeight(v.weight, delta) }))),
+    typeWeight: (target, text) => updateTraining(patchValues(target, () => ({ weight: text })), { quiet: true }),
+
+    async logSet() {
+        const t = state.get().training;
+        if (t.logging || t.saving || !t.open) return;
+        const values = setValues(t.entry);
+        const problem = setProblem(values);
+        if (problem) {
+            showStatus(problem, 'error');
+            return;
+        }
+        let sessionId = t.sessionId;
+        if (t.isNew || t.dirty) {
+            sessionId = await saveTraining();
+            if (!sessionId) return;
+            // #/training/new becomes #/session/<id>, so a reload opens the saved session.
+            if (t.isNew) router.replace('session', { sessionId });
+        }
+        const now = state.get().training;
+        const set = {
+            trainingId: db.newId('T'),
+            sessionId,
+            date: now.savedDate,
+            exercise: now.open,
+            sets: 1,
+            reps: values.reps,
+            weight: values.weight,
+            performanceHighlight: false,
+            notes: null,
+        };
+        const invalid = validate(TRAINING_FIELDS, set);
+        if (invalid) {
+            showStatus(invalid, 'error');
+            return;
+        }
+        updateTraining({ logging: true });
+        try {
+            const saved = await db.addSet(set);
+            const after = state.get().training;
+            if (!after || after.sessionId !== sessionId) return;
+            const count = after.sets.filter(x => x.exercise === saved.exercise).length + 1;
+            updateTraining({
+                sets: [...after.sets, saved],
+                pending: after.pending.filter(p => p !== saved.exercise),
+                logging: false,
+            });
+            showStatus(`${saved.exercise}: set ${count} logged`);
+        } catch (err) {
+            updateTraining({ logging: false });
+            handleDbError(err);
+        }
+    },
+
+    editSet(trainingId) {
+        const t = state.get().training;
+        if (t.editing?.trainingId === trainingId) return;
+        if (editChanged(t) && !confirm('Discard your changes to this set?')) return;
+        const set = t.sets.find(x => x.trainingId === trainingId);
+        if (!set) return;
+        updateTraining({
+            open: set.exercise,
+            editing: { trainingId, reps: set.reps ?? null, weight: formatWeight(set.weight), saving: false },
+        });
+    },
+    async doneEdit() {
+        const t = state.get().training;
+        const e = t.editing;
+        if (!e || e.saving) return;
+        const finish = () => {
+            const now = state.get().training;
+            updateTraining({ editing: null, entry: startingEntry(now.open, now.sets, null), entryTouched: false });
+        };
+        if (!editChanged(t)) return finish();
+        const values = setValues(e);
+        const problem = setProblem(values);
+        if (problem) {
+            showStatus(problem, 'error');
+            return;
+        }
+        updateTraining({ editing: { ...e, saving: true } });
+        try {
+            const saved = await db.updateSet({ trainingId: e.trainingId, ...values });
+            const now = state.get().training;
+            if (!now) return;
+            updateTraining({ sets: now.sets.map(x => (x.trainingId === saved.trainingId ? saved : x)) }, { quiet: true });
+            showStatus('Set saved');
+            finish();
+        } catch (err) {
+            const now = state.get().training;
+            if (now?.editing) updateTraining({ editing: { ...now.editing, saving: false } });
+            handleDbError(err);
+        }
+    },
+    askDeleteSet: () => updateTraining({ confirmingDelete: state.get().training.editing?.trainingId || null }),
+    cancelDeleteSet: () => updateTraining({ confirmingDelete: null }),
+    async confirmDeleteSet() {
+        const t = state.get().training;
+        const id = t.confirmingDelete;
+        if (!id || t.deleting) return;
+        updateTraining({ deleting: true });
+        try {
+            await db.deleteSet(id);
+            const now = state.get().training;
+            if (!now) return;
+            const gone = now.sets.find(x => x.trainingId === id);
+            const sets = now.sets.filter(x => x.trainingId !== id);
+            // An exercise whose last set was deleted stays on screen as an empty card.
+            const pending = gone && !sets.some(x => x.exercise === gone.exercise) && !now.pending.includes(gone.exercise)
+                ? [...now.pending, gone.exercise] : now.pending;
+            updateTraining({
+                sets, pending, editing: null, confirmingDelete: null, deleting: false,
+                entry: startingEntry(now.open, sets, null), entryTouched: false,
+            });
+            showStatus('Set deleted');
+        } catch (err) {
+            updateTraining({ deleting: false, confirmingDelete: null });
+            handleDbError(err);
+        }
+    },
+
+    async save() {
+        const t = state.get().training;
+        if (editChanged(t) && !confirm('Your changes to the open set aren’t saved. Save the session anyway?')) return;
+        const wasNew = t.isNew;
+        if (!(await saveTraining())) return;
+        showStatus(wasNew ? 'Session logged' : 'Session saved');
+        router.go('home');
     },
 };
 
@@ -403,6 +756,15 @@ async function loadLocations() {
     }
 }
 
+async function loadExercises() {
+    if (state.get().exercises !== null) return;
+    try {
+        state.set({ exercises: await db.getExercises() });
+    } catch (err) {
+        handleDbError(err);
+    }
+}
+
 function handleDbError(err) {
     if (err instanceof db.DbError && err.auth) {
         state.set({ loginError: 'Your sign-in has expired. Please sign in again.' });
@@ -420,14 +782,18 @@ function enterPatch(route, prev) {
     const id = route.params.sessionId;
     switch (route.name) {
         case 'home':
-            return { climbing: null, addClimb: null };
+            return { climbing: null, addClimb: null, training: null };
+        case 'newTraining':
+            return { training: newTrainingDraft(), climbing: null };
         case 'newClimbing': {
             const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
             return { climbing: newClimbingDraft(s.selectedLocation || last) };
         }
         case 'session':
             // Coming back from Add Climb keeps the session as it is on screen, unsaved edits included.
-            return s.climbing?.sessionId === id ? {} : { climbing: loadingDraft(id) };
+            if (s.training?.sessionId === id || s.climbing?.sessionId === id) return {};
+            // The type isn't known until it loads; loadSession hands a training session over.
+            return { climbing: loadingDraft(id), training: null };
         case 'addClimb':
         case 'editClimb': {
             const fromSession = prev.name === 'session' && prev.params.sessionId === id;
@@ -454,7 +820,14 @@ function loadFor(route) {
         case 'newClimbing':
             loadLocations();
             break;
+        case 'newTraining':
+            loadExercises();
+            break;
         case 'session':
+            if (s.training) {
+                loadExercises();
+                break;
+            }
             loadLocations();
             if (s.climbing?.loading) loadSession(route.params.sessionId);
             break;
@@ -498,6 +871,6 @@ db.onAuthChange((user) => {
         // kept: an expired sign-in lands here mid-session, and signing back in
         // should bring back what was typed (Sign Out itself is only on Home,
         // where neither is open).
-        state.set({ locations: null, recentSessions: null, selectedLocation: '', homeError: null });
+        state.set({ locations: null, exercises: null, recentSessions: null, selectedLocation: '', homeError: null });
     }
 });

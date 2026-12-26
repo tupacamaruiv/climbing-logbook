@@ -345,3 +345,67 @@
 }
 .sheet__title { font-size: 22px; font-weight: 600; }
 .sheet__text { margin-bottom: 8px; font-size: 17px; line-height: 1.5; color: var(--ink-hover); }
+
+/* ---- Stepper variants (training, M4) ---- */
+/* Column: label, big value, buttons under it (the next set's Reps and Weight). */
+.stepper--column { padding: 0; flex-direction: column; justify-content: flex-start; gap: 6px; }
+.stepper--column .stepper__label { font-size: 16px; color: var(--label); }
+.stepper--column .stepper__value { font-size: 48px; line-height: 1.1; }
+.stepper--column .stepper__controls { gap: 8px; }
+.stepper--column .stepper__btn { width: 64px; background: var(--page); }
+/* Compact: a row with smaller buttons, for editing a logged set in place. */
+.stepper--compact { padding: 0; }
+.stepper--compact .stepper__label { font-size: 16px; color: var(--label); }
+.stepper--compact .stepper__controls { gap: 4px; }
+.stepper--compact .stepper__btn { width: 48px; height: 48px; }
+.stepper--compact .stepper__value { font-size: 26px; }
+/* A typed value (weight): looks like the number, with an underline to show it can be typed. */
+.stepper__input {
+    width: 120px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-bottom: 2px solid #cbd5e1;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-mono);
+}
+.stepper--compact .stepper__input { width: 72px; }
+.stepper__input:focus { outline: none; border-bottom-color: var(--ink); }
+
+/* ---- Logged set rows ---- */
+.set-row {
+    width: 100%;
+    height: 44px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    border: 0;
+    border-top: 1px solid #f1f5f9;
+    background: transparent;
+    color: var(--ink);
+    font-size: 17px;
+    text-align: left;
+}
+.set-row:active { background: var(--page); }
+.set-row:disabled { color: var(--ink); cursor: default; }
+.set-row__n { color: var(--subtle); }
+.set-row__weight { text-align: right; }
+.set-row__notes { padding: 0 0 8px 48px; font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
+
+.set-edit {
+    margin: 4px -8px;
+    padding: 12px;
+    border: 2px solid var(--amber);
+    border-radius: var(--radius-card);
+    background: #fffbeb;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.set-edit__title { font-size: 16px; font-weight: 600; }
+.set-edit__buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.set-edit__buttons .btn { height: 48px; border-radius: var(--radius-input); font-size: 16px; }
+.btn--outline-danger { background: var(--surface); color: #b91c1c; border: 1px solid #fca5a5; font-weight: 500; }

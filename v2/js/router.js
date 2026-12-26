@@ -4,7 +4,7 @@
 //   #/sessions              all sessions (M5)
 //   #/climbing/new          new climbing session (M3)
 //   #/training/new          new training session (M4)
-//   #/session/<sessionId>   open a session (climbing from M3, training in M4)
+//   #/session/<sessionId>   open a session (climbing or training)
 //   #/session/<sessionId>/climb/new   Add Climb (M3)
 //   #/session/<sessionId>/climb/<climbId>   Edit Climb (M3)
 //

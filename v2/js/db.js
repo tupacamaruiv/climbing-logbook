@@ -5,7 +5,7 @@
 // sign-in has expired, so the caller can send the user back to the login screen.
 
 import { createClient } from '@supabase/supabase-js';
-import { SESSION_FIELDS, CLIMB_FIELDS, fromRow, toRow } from './fields.js';
+import { SESSION_FIELDS, CLIMB_FIELDS, TRAINING_FIELDS, fromRow, toRow } from './fields.js';
 
 const SUPABASE_URL = 'https://albnsouvcxmchiqolggc.supabase.co';
 // The anon (public) key, same as v1. NEVER put the service_role key here: it bypasses RLS.
@@ -40,8 +40,9 @@ function fail(error, what) {
 
 const rowToSession = r => fromRow(SESSION_FIELDS, r);
 const rowToClimb = r => fromRow(CLIMB_FIELDS, r);
+const rowToSet = r => fromRow(TRAINING_FIELDS, r);
 
-/** A new row ID in v1's style: 'S' + milliseconds for sessions, 'C' for climbs. */
+/** A new row ID in v1's style: 'S' + milliseconds for sessions, 'C' for climbs, 'T' for sets. */
 export function newId(prefix) {
     return prefix + Date.now();
 }
@@ -97,16 +98,54 @@ export async function getRecentSessions(limit = 5) {
     return data.map(rowToSession);
 }
 
-/** One session with its climbs (oldest first), or null if it doesn't exist. */
+/**
+ * One session with its climbs and its sets (each oldest first), or null if
+ * it doesn't exist. A climbing session has no sets and a training session no
+ * climbs; both are asked for at once so it's one round trip either way.
+ */
 export async function getSession(sessionId) {
-    const [session, climbs] = await Promise.all([
+    const [session, climbs, sets] = await Promise.all([
         sb.from('sessions').select('*').eq('session_id', sessionId).maybeSingle(),
         sb.from('climbs').select('*').eq('session_id', sessionId).order('created_at'),
+        sb.from('training').select('*').eq('session_id', sessionId).order('created_at'),
     ]);
     if (session.error) fail(session.error, 'Failed to load the session');
     if (climbs.error) fail(climbs.error, 'Failed to load climbs');
+    if (sets.error) fail(sets.error, 'Failed to load sets');
     if (!session.data) return null;
-    return { ...rowToSession(session.data), climbs: climbs.data.map(rowToClimb) };
+    return {
+        ...rowToSession(session.data),
+        climbs: climbs.data.map(rowToClimb),
+        sets: sets.data.map(rowToSet),
+    };
+}
+
+/** Active exercise names, A-Z. */
+export async function getExercises() {
+    const { data, error } = await sb.from('exercises')
+        .select('name')
+        .eq('active', true)
+        .order('name');
+    if (error) fail(error, 'Failed to load exercises');
+    return data.map(r => r.name);
+}
+
+/**
+ * The exercise's latest set before `beforeDate` ('YYYY-MM-DD'), as
+ * { reps, weight, date }, or null if it has none (Theme C, "Last performance").
+ * Goes by the set's own date rather than its session, so v1 sets saved
+ * without a session until cutover count too.
+ */
+export async function getLastSet(exercise, beforeDate) {
+    const { data, error } = await sb.from('training')
+        .select('reps, weight, date')
+        .eq('exercise', exercise)
+        .lt('date', beforeDate)
+        .order('date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(1);
+    if (error) fail(error, 'Failed to load the last set');
+    return data.length ? { reps: data[0].reps, weight: data[0].weight, date: data[0].date } : null;
 }
 
 /** One climb, or null if it doesn't exist. */
@@ -171,4 +210,41 @@ export async function updateClimb(climb) {
 export async function deleteClimb(climbId) {
     const { error } = await sb.from('climbs').delete().eq('climb_id', climbId);
     if (error) fail(error, 'Couldn’t delete the climb');
+}
+
+/** Inserts a set; returns it as saved. */
+export async function addSet(set) {
+    const { data, error } = await sb.from('training')
+        .insert(toRow(TRAINING_FIELDS, set))
+        .select()
+        .single();
+    if (error) fail(error, 'Couldn’t log the set');
+    return rowToSet(data);
+}
+
+/** Saves a set's reps and weight; returns it as saved. Other columns keep what's stored. */
+export async function updateSet({ trainingId, reps, weight }) {
+    const { data, error } = await sb.from('training')
+        .update({ ...toRow(TRAINING_FIELDS, { reps, weight }), updated_at: new Date().toISOString() })
+        .eq('training_id', trainingId)
+        .select()
+        .single();
+    if (error) fail(error, 'Couldn’t save the set');
+    return rowToSet(data);
+}
+
+export async function deleteSet(trainingId) {
+    const { error } = await sb.from('training').delete().eq('training_id', trainingId);
+    if (error) fail(error, 'Couldn’t delete the set');
+}
+
+/**
+ * Moves a session's sets to the session's new date. Every set keeps its
+ * session's date (PART 2 of the migration relies on it).
+ */
+export async function moveSessionSets(sessionId, date) {
+    const { error } = await sb.from('training')
+        .update({ date, updated_at: new Date().toISOString() })
+        .eq('session_id', sessionId);
+    if (error) fail(error, 'Couldn’t move the sets to the new date');
 }

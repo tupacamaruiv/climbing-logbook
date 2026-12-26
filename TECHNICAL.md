@@ -171,11 +171,15 @@ v2 is being built alongside v1 and served at `/v2/` against the same database un
 
 v1 and v2 share an origin, so they share the stored sign-in and the `lastLocation` preference.
 
-Field definitions for sessions and climbs live in `v2/js/fields.js` (the v2 version of v1's `ENTITY_FIELDS`). `db.js` uses them to map rows, and `app.js` uses them to check a session or climb before saving. Columns not listed there (`media`) are never written by v2.
+Field definitions for sessions, climbs and training sets live in `v2/js/fields.js` (the v2 version of v1's `ENTITY_FIELDS`). `db.js` uses them to map rows, and `app.js` uses them to check a session, climb or set before saving. Columns not listed there (`media`) are never written by v2.
 
 Climbing sessions (M3): tapping Start writes nothing. The session is inserted the first time Add Climb is tapped, or on Save Session, whichever comes first; after that, saves are updates. Climbs are optional, so a session with none can be saved. New IDs follow v1: `'S' + Date.now()` and `'C' + Date.now()`. A climb logged without a name is saved as `Unnamed <grade>`, because `boulder_name` can't be empty. Session notes that are still the bare template are saved as NULL.
 
 Tapping a climb in a session opens Edit Climb (the Add Climb form, prefilled, at `#/session/<id>/climb/<climbId>`), with Save Changes and Delete Climb. Delete asks first in a bottom sheet (`components/confirm-sheet.js`, which M5 reuses for sessions).
+
+Training sessions (M4) save the same way: tapping Start writes nothing, and the session (`session_type` = 'training', `location` NULL) is inserted on the first Log Set or on Save Session. Sets are optional, so a rating and Training Notes alone can be saved. Training Notes start blank and are saved as NULL when empty. Each Log Set inserts one `training` row: `'T' + Date.now()`, `sets` = 1, the session's `session_id` and `date`, `exercise`, `reps`, `weight`, `performance_highlight` false and `notes` NULL. Editing a set changes only `reps` and `weight`, so per-set notes and highlights saved by v1 are kept. v2 shows per-set notes read-only. An exercise added with no sets logged is never written. Changing a saved session's date also moves its sets to that date, because every set keeps its session's date (PART 2 of the migration relies on this).
+
+The "Last:" line and an exercise's first-set values come from `db.getLastSet`: the exercise's latest `training` row dated before the session. It goes by the row's own date rather than its session, so v1 sets saved without a `session_id` before cutover still count. Step and display rules live in `v2/js/logic/steppers.js`.
 
 ### v2: updating supabase-js
 

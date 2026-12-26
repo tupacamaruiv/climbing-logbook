@@ -18,7 +18,9 @@ import { formatShortDate } from '../logic/format.js';
 
 export function render(container, data, actions) {
     const s = data.session;
-    const header = topbar({ title: 'Climbing Session', onBack: actions.back });
+    // A session opened from a list isn't known to be climbing until it loads.
+    const known = !(s.loading || s.loadError || s.notFound) || s.isNew;
+    const header = topbar({ title: known ? 'Climbing Session' : 'Session', onBack: actions.back });
 
     if (s.loading || s.loadError || s.notFound) {
         container.replaceChildren(header, h('div', { class: 'screen__body' }, loadingMessage(s, actions)));
