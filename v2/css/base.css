@@ -1,0 +1,65 @@
+/* Design D: v1's slate palette, amber as the pop colour, IBM Plex type. */
+:root {
+    --ink: #1e293b;          /* text, header bar, climbing marker, primary button */
+    --ink-hover: #334155;
+    --page: #f8fafc;         /* page background */
+    --surface: #ffffff;      /* cards, inputs */
+    --border: #e2e8f0;       /* card borders, row dividers */
+    --border-input: #d1d5db; /* input and secondary button borders */
+    --muted: #475569;        /* dates, secondary text */
+    --subtle: #64748b;       /* icons */
+    --faint: #94a3b8;        /* chevrons */
+    --label: #374151;        /* form labels */
+    --on-ink: #ffffff;
+    --on-ink-muted: #cbd5e1;
+    --amber: #f59e0b;        /* training marker, Project tag, Log Set */
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --success: #15803d;
+    --success-bg: #f0fdf4;
+
+    --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+    --radius-input: 10px;
+    --radius-card: 12px;
+    --gap-section: 24px;
+    --pad-screen: 20px;
+    --max-width: 480px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, p { margin: 0; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+a { color: var(--ink); }
+a:hover { color: var(--ink-hover); }
+
+.mono { font-family: var(--font-mono); font-weight: 500; }
+
+.app {
+    max-width: var(--max-width);
+    margin: 0 auto;
+    min-height: 100vh;
+}
+
+.boot {
+    padding: 40px var(--pad-screen);
+    color: var(--muted);
+    text-align: center;
+}

@@ -1,0 +1,22 @@
+/* Per-screen layout only. Look and feel lives in base.css and components.css. */
+
+.screen__body {
+    padding: 24px var(--pad-screen) 40px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-section);
+}
+
+/* ---- Login ---- */
+.login__form { display: flex; flex-direction: column; gap: 20px; }
+.login__intro { color: var(--muted); }
+
+/* ---- Home ---- */
+.home__start { display: flex; flex-direction: column; gap: 12px; }
+.home__recent { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.home__recent-title { font-size: 20px; font-weight: 600; }
+.home__view-all { text-align: center; }
+.home__footer { display: flex; justify-content: center; margin-top: 8px; }
+
+/* ---- Placeholder (screens not built yet) ---- */
+.placeholder__text { color: var(--muted); }

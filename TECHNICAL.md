@@ -165,13 +165,26 @@ The app originally stored data as JSON files (`sessions.json`, `climbs.json`, `t
 - Column renames: `videos` → `media`, `timestamp` → `created_at`, `lastUpdated` → `updated_at`
 - Dropped fields: `rpe` (sessions — `rating` is the kept metric) and `gradeSystem` (climbs — the system is encoded in the grade value itself)
 
+## v2 (in progress at `/v2/`)
+
+v2 is being built alongside v1 and served at `/v2/` against the same database until cutover. The plan and architecture rules are in [docs/v2-planning.md](docs/v2-planning.md) (Theme C, section 9). In short: plain ES modules with no build step, all Supabase calls in `v2/js/db.js`, shared state in `v2/js/state.js`, hash routes in `v2/js/router.js`, one module per screen in `v2/js/screens/`, and plain logic functions in `v2/js/logic/`.
+
+v1 and v2 share an origin, so they share the stored sign-in and the `lastLocation` preference.
+
+### v2: updating supabase-js
+
+v2 loads supabase-js as ES modules from jsDelivr's `+esm` builds through the import map in `v2/index.html`. The code imports it by its npm name, `@supabase/supabase-js`. Each file in its import graph (nine files at 2.110.2) is listed in the map's `integrity` section, and the browser refuses any file whose hash doesn't match. If jsDelivr ever rebuilds one of those files, v2 stops at "Loading…"; re-hashing fixes it.
+
+To change the version, change it in the `imports` entry, then fetch each file in the graph and compute its hash: start at the `+esm` URL, follow every `from"/npm/…"` import, and hash each file with `openssl dgst -sha384 -binary FILE | openssl base64 -A`. Replace the whole `integrity` section, since the dependency versions change too.
+
 ## File Structure
 
 ```
 climbing-logbook/
-├── index.html          # The entire application (markup, styles, logic)
+├── index.html          # v1: the entire application (markup, styles, logic)
+├── v2/                 # v2, in progress (index.html, css/, js/); see "v2" above
 ├── README.md           # Project overview and data structure
 ├── TECHNICAL.md        # This document
 ├── backups/            # Periodic JSON snapshots of the live Supabase data
-└── .github/            # CI: inline-script syntax check
+└── .github/            # CI: syntax check (v1 inline script, v2 modules)
 ```
