@@ -7,7 +7,7 @@
 //   locations,   active location names, or null while loading
 // }
 // actions: { back(), setLocation(name), setDate(iso), setRating(n | null),
-//            setNotes(text), addClimb(), save(), retry() }
+//            setNotes(text), addClimb(), openClimb(climbId), save(), retry() }
 
 import { h, icon } from '../dom.js';
 import { topbar } from '../components/topbar.js';
@@ -94,7 +94,7 @@ function datePicker(s, today, actions) {
 
 function climbsSection(s, actions) {
     const list = s.climbs.length
-        ? h('div', { class: 'card' }, s.climbs.map(climbRow))
+        ? h('div', { class: 'card' }, s.climbs.map(c => climbRow(c, actions.openClimb)))
         : h('p', { class: 'session__no-climbs' }, 'No climbs logged. Climbs are optional.');
     return h('section', { class: 'session__climbs' },
         h('div', { class: 'session__climbs-head' },

@@ -25,8 +25,10 @@ let state = {
     // { sessionId, sessionType, isNew, date, location, rating, notes,
     //   climbs, loading, loadError, notFound, dirty, saving }. null = none open.
     climbing: null,
-    // Add Climb form: { sessionId, grade, boulderName, sendStatus, attempts,
-    //   isProject, performanceHighlight, notes, saving, returnBack }.
+    // Add Climb / Edit Climb form: { sessionId, climbId (null = new), grade,
+    //   boulderName, sendStatus, attempts, isProject, performanceHighlight,
+    //   notes, original, loading, loadError, notFound, saving,
+    //   confirmingDelete, deleting, returnBack }.
     addClimb: null,
 };
 

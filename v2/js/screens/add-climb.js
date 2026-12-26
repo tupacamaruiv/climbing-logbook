@@ -1,14 +1,18 @@
-// Add Climb: grade, boulder name, send status, attempts, Project and
-// Performance Highlight, notes, Log Climb. Opens over a climbing session,
+// Add Climb and Edit Climb: grade, boulder name, send status, attempts,
+// Project and Performance Highlight, notes. Opens over a climbing session,
 // which is already saved by the time this screen shows.
+// Edit Climb (form.climbId set) is the same form, prefilled, with Save
+// Changes and Delete Climb (which asks first, in a bottom sheet).
 //
 // data:    { form: state.addClimb (see state.js) }
-// actions: { close(), set(patch), setText(patch), log() }
+// actions: { close(), set(patch), setText(patch), log(),
+//            askDelete(), cancelDelete(), confirmDelete() }
 //   set() re-renders (buttons, stepper, checkboxes); setText() doesn't (typing).
 
 import { h, icon } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { stepper } from '../components/stepper.js';
+import { confirmSheet } from '../components/confirm-sheet.js';
 import { GRADES } from '../logic/grades.js';
 import { SEND_STATUSES } from '../fields.js';
 
@@ -16,9 +20,19 @@ const CHECK = 'M5 12l5 5 9-10';
 
 export function render(container, data, actions) {
     const f = data.form;
+    const editing = !!f.climbId;
+    const header = topbar({ title: editing ? 'Edit Climb' : 'Add Climb', onClose: actions.close });
 
+    if (f.loading || f.notFound || f.loadError) {
+        const message = f.loading ? 'Loading…' : f.notFound ? 'This climb doesn’t exist any more.' : f.loadError;
+        container.replaceChildren(header,
+            h('div', { class: 'screen__body' }, h('p', { class: f.loadError ? 'error-text' : 'empty' }, message)));
+        return;
+    }
+
+    const busy = f.saving || f.deleting;
     container.replaceChildren(
-        topbar({ title: 'Add Climb', onClose: actions.close }),
+        header,
         h('div', { class: 'screen__body screen__body--with-bar add-climb' },
             h('div', { class: 'add-climb__top' },
                 gradeField(f, actions),
@@ -47,13 +61,31 @@ export function render(container, data, actions) {
                     placeholder: 'Beta, technique, thoughts...',
                     onInput: (e) => actions.setText({ notes: e.target.value }),
                 })),
+            editing && h('button', {
+                type: 'button', class: 'link-btn link-btn--danger add-climb__delete',
+                disabled: busy, onClick: actions.askDelete,
+            }, 'Delete Climb'),
         ),
         h('div', { class: 'bottom-bar' },
             h('button', {
                 type: 'button', class: 'btn btn--primary btn--bar',
-                disabled: f.saving, onClick: actions.log,
-            }, f.saving ? 'Logging…' : 'Log Climb')),
+                disabled: busy, onClick: actions.log,
+            }, saveLabel(f, editing))),
+        // replaceChildren (unlike h) would print a bare `false`, so add the sheet only when open.
+        ...(f.confirmingDelete ? [confirmSheet({
+            title: 'Delete this climb?',
+            text: `${f.original.boulderName}${f.original.grade ? ` (${f.original.grade})` : ''} will be deleted. This can’t be undone.`,
+            confirmLabel: 'Delete Climb',
+            busy: f.deleting,
+            onConfirm: actions.confirmDelete,
+            onCancel: actions.cancelDelete,
+        })] : []),
     );
+}
+
+function saveLabel(f, editing) {
+    if (editing) return f.saving ? 'Saving…' : 'Save Changes';
+    return f.saving ? 'Logging…' : 'Log Climb';
 }
 
 function gradeField(f, actions) {

@@ -109,6 +109,13 @@ export async function getSession(sessionId) {
     return { ...rowToSession(session.data), climbs: climbs.data.map(rowToClimb) };
 }
 
+/** One climb, or null if it doesn't exist. */
+export async function getClimb(climbId) {
+    const { data, error } = await sb.from('climbs').select('*').eq('climb_id', climbId).maybeSingle();
+    if (error) fail(error, 'Failed to load the climb');
+    return data ? rowToClimb(data) : null;
+}
+
 // ---- Writes ----
 // Callers check the object with fields.validate() first, so they can show the
 // message; the database's own constraints are the backstop.
@@ -145,4 +152,23 @@ export async function addClimb(climb) {
         .single();
     if (error) fail(error, 'Couldn’t log the climb');
     return rowToClimb(data);
+}
+
+/** Saves changes to a climb (its ID and session never change); returns it as saved. */
+export async function updateClimb(climb) {
+    const row = toRow(CLIMB_FIELDS, climb);
+    delete row.climb_id;
+    delete row.session_id;
+    const { data, error } = await sb.from('climbs')
+        .update({ ...row, updated_at: new Date().toISOString() })
+        .eq('climb_id', climb.climbId)
+        .select()
+        .single();
+    if (error) fail(error, 'Couldn’t save the climb');
+    return rowToClimb(data);
+}
+
+export async function deleteClimb(climbId) {
+    const { error } = await sb.from('climbs').delete().eq('climb_id', climbId);
+    if (error) fail(error, 'Couldn’t delete the climb');
 }

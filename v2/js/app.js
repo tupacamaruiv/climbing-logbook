@@ -62,6 +62,7 @@ function render(s) {
             }, climbingActions);
             break;
         case 'addClimb':
+        case 'editClimb':
             if (s.addClimb) addClimbScreen.render(root, { form: s.addClimb }, addClimbActions);
             break;
     }
@@ -223,22 +224,47 @@ const climbingActions = {
         }
         router.go('addClimb', { sessionId });
     },
+    openClimb(climbId) {
+        router.go('editClimb', { sessionId: state.get().climbing.sessionId, climbId });
+    },
 };
 
-// ---- Add Climb ----
+// ---- Add Climb and Edit Climb ----
+// One form for both. climbId null = a new climb (Log Climb); set = editing
+// an existing one (Save Changes, Delete Climb).
 
-function newClimbForm(sessionId, returnBack) {
+const BLANK_CLIMB = {
+    grade: '', boulderName: '', sendStatus: '', attempts: 1,
+    isProject: false, performanceHighlight: false, notes: '',
+};
+
+/** The form's editable values for a saved climb. v1 climbs may have empty grade, status or attempts. */
+function climbValues(climb) {
+    return {
+        grade: climb.grade || '',
+        boulderName: climb.boulderName || '',
+        sendStatus: climb.sendStatus || '',
+        attempts: climb.attempts ?? 1,
+        isProject: !!climb.isProject,
+        performanceHighlight: !!climb.performanceHighlight,
+        notes: climb.notes || '',
+    };
+}
+
+/**
+ * climb: the saved climb to edit, or null for a new one.
+ * returnBack: true when opened from the session, so leaving is history.back().
+ */
+function climbForm(sessionId, climb, returnBack) {
+    const values = climb ? climbValues(climb) : BLANK_CLIMB;
     return {
         sessionId,
-        grade: '',
-        boulderName: '',
-        sendStatus: '',
-        attempts: 1,
-        isProject: false,
-        performanceHighlight: false,
-        notes: '',
-        saving: false,
-        returnBack,   // true: Add Climb was opened from the session, so leaving is history.back()
+        climbId: climb ? climb.climbId : null,
+        ...values,
+        original: { ...values },   // to tell whether anything changed
+        loading: false, loadError: null, notFound: false,
+        saving: false, confirmingDelete: false, deleting: false,
+        returnBack,
     };
 }
 
@@ -247,27 +273,59 @@ function updateForm(patch, opts) {
     if (f) state.set({ addClimb: { ...f, ...patch } }, opts);
 }
 
-function leaveAddClimb() {
+function formChanged(f) {
+    return Object.keys(BLANK_CLIMB).some(key => {
+        const a = f[key], b = f.original[key];
+        return typeof a === 'string' ? a.trim() !== b.trim() : a !== b;
+    });
+}
+
+function leaveClimbForm() {
     const f = state.get().addClimb;
     if (f.returnBack) history.back();
     else router.replace('session', { sessionId: f.sessionId });
 }
 
+async function loadClimb(sessionId, climbId) {
+    try {
+        const climb = await db.getClimb(climbId);
+        const f = state.get().addClimb;
+        if (!f || f.climbId !== climbId) return;   // moved on meanwhile
+        if (!climb || climb.sessionId !== sessionId) {
+            updateForm({ loading: false, notFound: true });
+            return;
+        }
+        state.set({ addClimb: climbForm(sessionId, climb, f.returnBack) });
+    } catch (err) {
+        handleDbError(err);
+        updateForm({ loading: false, loadError: err.message });
+    }
+}
+
+/** Replaces, adds or removes a climb in the session on screen, if it's that session. */
+function patchSessionClimbs(sessionId, change) {
+    const c = state.get().climbing;
+    if (c && c.sessionId === sessionId && !c.loading) {
+        updateClimbing({ climbs: change(c.climbs) }, { quiet: true });
+    }
+}
+
 const addClimbActions = {
     close() {
         const f = state.get().addClimb;
-        const touched = f.grade || f.boulderName.trim() || f.sendStatus || f.notes.trim()
-            || f.attempts !== 1 || f.isProject || f.performanceHighlight;
-        if (touched && !confirm('Discard this climb?')) return;
-        leaveAddClimb();
+        if (f.loading || f.notFound || f.loadError) return leaveClimbForm();
+        const question = f.climbId ? 'Leave without saving your changes to this climb?' : 'Discard this climb?';
+        if (formChanged(f) && !confirm(question)) return;
+        leaveClimbForm();
     },
     set: (patch) => updateForm(patch),
     setText: (patch) => updateForm(patch, { quiet: true }),
     async log() {
         const f = state.get().addClimb;
-        if (f.saving) return;
+        if (f.saving || f.deleting) return;
+        const editing = !!f.climbId;
         const climb = {
-            climbId: db.newId('C'),
+            climbId: editing ? f.climbId : db.newId('C'),
             sessionId: f.sessionId,
             grade: f.grade || null,
             boulderName: climbName(f.boulderName, f.grade),
@@ -284,15 +342,34 @@ const addClimbActions = {
         }
         updateForm({ saving: true });
         try {
-            const saved = await db.addClimb(climb);
-            const c = state.get().climbing;
-            if (c && c.sessionId === saved.sessionId && !c.loading) {
-                updateClimbing({ climbs: [...c.climbs, saved] }, { quiet: true });
+            if (editing) {
+                const saved = await db.updateClimb(climb);
+                patchSessionClimbs(saved.sessionId, list => list.map(c => (c.climbId === saved.climbId ? saved : c)));
+                showStatus(`${saved.boulderName} saved`);
+            } else {
+                const saved = await db.addClimb(climb);
+                patchSessionClimbs(saved.sessionId, list => [...list, saved]);
+                showStatus(`${saved.boulderName} logged`);
             }
-            showStatus(`${saved.boulderName} logged`);
-            leaveAddClimb();
+            leaveClimbForm();
         } catch (err) {
             updateForm({ saving: false });
+            handleDbError(err);
+        }
+    },
+    askDelete: () => updateForm({ confirmingDelete: true }),
+    cancelDelete: () => updateForm({ confirmingDelete: false }),
+    async confirmDelete() {
+        const f = state.get().addClimb;
+        if (f.deleting) return;
+        updateForm({ deleting: true });
+        try {
+            await db.deleteClimb(f.climbId);
+            patchSessionClimbs(f.sessionId, list => list.filter(c => c.climbId !== f.climbId));
+            showStatus(`${f.original.boulderName} deleted`);
+            leaveClimbForm();
+        } catch (err) {
+            updateForm({ deleting: false, confirmingDelete: false });
             handleDbError(err);
         }
     },
@@ -352,7 +429,16 @@ function enterPatch(route, prev) {
             // Coming back from Add Climb keeps the session as it is on screen, unsaved edits included.
             return s.climbing?.sessionId === id ? {} : { climbing: loadingDraft(id) };
         case 'addClimb':
-            return { addClimb: newClimbForm(id, prev.name === 'session' && prev.params.sessionId === id) };
+        case 'editClimb': {
+            const fromSession = prev.name === 'session' && prev.params.sessionId === id;
+            if (route.name === 'addClimb') return { addClimb: climbForm(id, null, fromSession) };
+            // Edit: start from the climb on screen, or load it (a reload or a pasted link).
+            const climbId = route.params.climbId;
+            const climb = s.climbing?.sessionId === id && !s.climbing.loading
+                ? s.climbing.climbs.find(c => c.climbId === climbId) : null;
+            if (climb) return { addClimb: climbForm(id, climb, fromSession) };
+            return { addClimb: { ...climbForm(id, null, fromSession), climbId, loading: true } };
+        }
         default:
             return {};
     }
@@ -372,6 +458,9 @@ function loadFor(route) {
             loadLocations();
             if (s.climbing?.loading) loadSession(route.params.sessionId);
             break;
+        case 'editClimb':
+            if (s.addClimb?.loading) loadClimb(route.params.sessionId, route.params.climbId);
+            break;
     }
 }
 
@@ -379,16 +468,17 @@ let sessionScrollY = 0;
 
 router.start((route) => {
     const prev = state.get().route;
-    if (route.name === 'addClimb' && prev.name === 'session') sessionScrollY = window.scrollY;
+    const isClimbForm = (r) => r.name === 'addClimb' || r.name === 'editClimb';
+    if (isClimbForm(route) && prev.name === 'session') sessionScrollY = window.scrollY;
 
     state.set({ route, ...enterPatch(route, prev) });
 
-    const backFromAddClimb = prev.name === 'addClimb' && route.name === 'session';
-    if (backFromAddClimb) window.scrollTo(0, sessionScrollY);
-    else if (prev.name !== route.name || prev.params.sessionId !== route.params.sessionId) window.scrollTo(0, 0);
+    const sameRoute = prev.name === route.name && prev.params.sessionId === route.params.sessionId
+        && prev.params.climbId === route.params.climbId;
+    if (isClimbForm(prev) && route.name === 'session') window.scrollTo(0, sessionScrollY);
+    else if (!sameRoute) window.scrollTo(0, 0);
 
-    const unchanged = prev.name === route.name && prev.params.sessionId === route.params.sessionId;
-    if (state.get().user && !unchanged) loadFor(route);
+    if (state.get().user && !sameRoute) loadFor(route);
 });
 
 // ---- Startup ----

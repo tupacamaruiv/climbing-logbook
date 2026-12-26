@@ -1,5 +1,6 @@
 // One climb in a session's Climbs list: name, tag, attempts, grade.
 // The tag is "Project" for projects, otherwise the send status.
+// Tapping the row opens the climb for editing.
 
 import { h } from '../dom.js';
 
@@ -11,9 +12,10 @@ const TAG_CLASS = {
     'Gave Up': 'tag--plain',
 };
 
-export function climbRow(climb) {
+/** onOpen(climbId) */
+export function climbRow(climb, onOpen) {
     const tag = climb.isProject ? 'Project' : climb.sendStatus;
-    return h('div', { class: 'climb-row' },
+    return h('button', { type: 'button', class: 'climb-row', onClick: () => onOpen(climb.climbId) },
         h('span', { class: 'climb-row__name' }, climb.boulderName),
         tag && h('span', { class: ['tag', TAG_CLASS[tag] || 'tag--plain'] }, tag),
         climb.attempts && h('span', { class: 'climb-row__attempts mono', 'aria-label': `${climb.attempts} attempts` },

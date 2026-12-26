@@ -40,3 +40,4 @@
 .add-climb__grade { width: 120px; flex-shrink: 0; }
 .add-climb__name { flex-grow: 1; min-width: 0; }
 .add-climb__notes { min-height: 80px; }
+.add-climb__delete { align-self: center; }

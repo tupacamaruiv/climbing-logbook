@@ -6,6 +6,7 @@
 //   #/training/new          new training session (M4)
 //   #/session/<sessionId>   open a session (climbing from M3, training in M4)
 //   #/session/<sessionId>/climb/new   Add Climb (M3)
+//   #/session/<sessionId>/climb/<climbId>   Edit Climb (M3)
 //
 // parse() is a plain function so it can be checked without a page.
 
@@ -15,7 +16,8 @@ const ROUTES = [
     { name: 'newClimbing',  pattern: ['climbing', 'new'] },
     { name: 'newTraining',  pattern: ['training', 'new'] },
     { name: 'session',      pattern: ['session', ':sessionId'] },
-    { name: 'addClimb',     pattern: ['session', ':sessionId', 'climb', 'new'] },
+    { name: 'addClimb',     pattern: ['session', ':sessionId', 'climb', 'new'] },   // before editClimb: 'new' is not an ID
+    { name: 'editClimb',    pattern: ['session', ':sessionId', 'climb', ':climbId'] },
 ];
 
 /** '#/session/S123' -> { name: 'session', params: { sessionId: 'S123' } }. Unknown -> home. */
