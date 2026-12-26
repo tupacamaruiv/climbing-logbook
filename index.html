@@ -440,7 +440,7 @@
                     </div>
                     <div class="form-group">
                         <label>Grade</label>
-                        <input type="text" id="climbGrade" placeholder="e.g., V4, B3" required />
+                        <input type="text" id="climbGrade" placeholder="V0–V15" required />
                     </div>
                     <div class="form-group">
                         <label>Send Status</label>
@@ -621,9 +621,10 @@
         }
 
         // Per-type metadata: DB primary key column, new-row id prefix, app-side id field,
-        // Edit-tab sort column, row mapper
+        // Edit-tab sort column, row mapper, optional Edit-tab row filter
         const TYPE_META = {
-            sessions: { pk: 'session_id', idPrefix: 'S', idField: 'sessionId', order: 'date', map: rowToSession },
+            sessions: { pk: 'session_id', idPrefix: 'S', idField: 'sessionId', order: 'date', map: rowToSession,
+                        filter: { session_type: 'climbing' } },
             climbs: { pk: 'climb_id', idPrefix: 'C', idField: 'climbId', order: 'created_at', map: rowToClimb },
             training: { pk: 'training_id', idPrefix: 'T', idField: 'trainingId', order: 'date', map: rowToTraining }
         };
@@ -646,7 +647,8 @@
                 { col: 'session_id', id: 'climbSession',  label: 'Session',  kind: 'sessionSelect', required: true,
                   requiredMsg: 'Please select a session first', preserveOnReset: true },
                 { col: 'boulder_name', id: 'boulderName', label: 'Boulder Name', kind: 'text', required: true },
-                { col: 'grade',      id: 'climbGrade',    label: 'Grade',    kind: 'text', required: true },
+                { col: 'grade',      id: 'climbGrade',    label: 'Grade',    kind: 'text', required: true,
+                  pattern: /^V([0-9]|1[0-5])$/, invalidMsg: 'Grade must be V0–V15, e.g. V4' },
                 { col: 'send_status', id: 'sendStatus',   label: 'Send Status', kind: 'select', required: true,
                   options: () => ['Flash', 'Send', 'Attempt', 'Gave Up'] },
                 { col: 'attempts',   id: 'attempts',      label: 'Attempts This Session', kind: 'posInt', required: true,
@@ -822,6 +824,8 @@
                         if (mode === 'create') missing.push(f.msgLabel || f.label.toLowerCase());
                         else invalidMsg = invalidMsg || f.invalidMsg;
                     }
+                } else if (f.pattern && value !== null && !f.pattern.test(value)) {
+                    invalidMsg = invalidMsg || f.invalidMsg;
                 } else if (f.required && value === null) {
                     if (f.requiredMsg) {
                         showStatus(f.requiredMsg, 'error');
@@ -1080,6 +1084,7 @@
             const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA');
             const { data, error } = await sb.from('sessions')
                 .select('session_id, date, location')
+                .eq('session_type', 'climbing')   // training sessions (v2) have no location
                 .order('date', { ascending: false })
                 .gte('date', cutoff)
                 .limit(50);
@@ -1229,8 +1234,9 @@
             const config = TYPE_META[type];
 
             // Sort by the per-type order column (date or created_at) descending
-            const { data, error } = await sb.from(type)
-                .select('*')
+            let query = sb.from(type).select('*');
+            if (config.filter) query = query.match(config.filter);   // e.g. climbing sessions only
+            const { data, error } = await query
                 .order(config.order, { ascending: false })
                 .limit(10);
 

@@ -1,0 +1,92 @@
+[
+  {
+    "id": 1,
+    "name": "Deadlift",
+    "active": true
+  },
+  {
+    "id": 2,
+    "name": "Squat",
+    "active": true
+  },
+  {
+    "id": 3,
+    "name": "Bench Press",
+    "active": true
+  },
+  {
+    "id": 4,
+    "name": "Pull Ups",
+    "active": true
+  },
+  {
+    "id": 5,
+    "name": "Overhead Press",
+    "active": true
+  },
+  {
+    "id": 6,
+    "name": "Single-leg RDL",
+    "active": true
+  },
+  {
+    "id": 7,
+    "name": "Split Squat",
+    "active": true
+  },
+  {
+    "id": 8,
+    "name": "Seated Leg Press",
+    "active": true
+  },
+  {
+    "id": 9,
+    "name": "Leg Curl",
+    "active": true
+  },
+  {
+    "id": 10,
+    "name": "Leg Extension",
+    "active": true
+  },
+  {
+    "id": 11,
+    "name": "Sled Push/Pull",
+    "active": true
+  },
+  {
+    "id": 12,
+    "name": "Step Up",
+    "active": true
+  },
+  {
+    "id": 13,
+    "name": "TGU",
+    "active": true
+  },
+  {
+    "id": 14,
+    "name": "20mm Lift",
+    "active": true
+  },
+  {
+    "id": 15,
+    "name": "Hangboard Max Hang",
+    "active": true
+  },
+  {
+    "id": 16,
+    "name": "Hangboard 25mm",
+    "active": true
+  },
+  {
+    "id": 17,
+    "name": "Hangboard 20mm",
+    "active": true
+  },
+  {
+    "id": 18,
+    "name": "Peak Board Crimp Crawl",
+    "active": true
+  }
+]
