@@ -20,14 +20,28 @@ let state = {
     selectedLocation: '',
     recentSessions: null,      // null = not loaded yet
     homeError: null,
+
+    // Climbing session screen (M3). The session on screen, saved or not:
+    // { sessionId, sessionType, isNew, date, location, rating, notes,
+    //   climbs, loading, loadError, notFound, dirty, saving }. null = none open.
+    climbing: null,
+    // Add Climb form: { sessionId, grade, boulderName, sendStatus, attempts,
+    //   isProject, performanceHighlight, notes, saving, returnBack }.
+    addClimb: null,
 };
 
 export function get() {
     return state;
 }
 
-export function set(patch) {
+/**
+ * Merges patch into the state and re-renders.
+ * { quiet: true } stores it without re-rendering: for text the user is typing,
+ * which the page already shows (a re-render would move the cursor).
+ */
+export function set(patch, { quiet = false } = {}) {
     state = { ...state, ...patch };
+    if (quiet) return;
     for (const fn of listeners) fn(state);
 }
 

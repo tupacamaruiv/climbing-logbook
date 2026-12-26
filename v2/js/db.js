@@ -5,6 +5,7 @@
 // sign-in has expired, so the caller can send the user back to the login screen.
 
 import { createClient } from '@supabase/supabase-js';
+import { SESSION_FIELDS, CLIMB_FIELDS, fromRow, toRow } from './fields.js';
 
 const SUPABASE_URL = 'https://albnsouvcxmchiqolggc.supabase.co';
 // The anon (public) key, same as v1. NEVER put the service_role key here: it bypasses RLS.
@@ -35,18 +36,14 @@ function fail(error, what) {
     });
 }
 
-// ---- Row mappers (snake_case rows -> camelCase objects) ----
+// ---- Row mapping (snake_case rows <-> camelCase objects, via fields.js) ----
 
-function rowToSession(r) {
-    return {
-        sessionId: r.session_id,
-        sessionType: r.session_type,
-        date: r.date,
-        location: r.location,
-        rating: r.rating ?? null,
-        notes: r.notes ?? null,
-        createdAt: r.created_at ?? null,
-    };
+const rowToSession = r => fromRow(SESSION_FIELDS, r);
+const rowToClimb = r => fromRow(CLIMB_FIELDS, r);
+
+/** A new row ID in v1's style: 'S' + milliseconds for sessions, 'C' for climbs. */
+export function newId(prefix) {
+    return prefix + Date.now();
 }
 
 // ---- Auth ----
@@ -98,4 +95,54 @@ export async function getRecentSessions(limit = 5) {
         .limit(limit);
     if (error) fail(error, 'Failed to load sessions');
     return data.map(rowToSession);
+}
+
+/** One session with its climbs (oldest first), or null if it doesn't exist. */
+export async function getSession(sessionId) {
+    const [session, climbs] = await Promise.all([
+        sb.from('sessions').select('*').eq('session_id', sessionId).maybeSingle(),
+        sb.from('climbs').select('*').eq('session_id', sessionId).order('created_at'),
+    ]);
+    if (session.error) fail(session.error, 'Failed to load the session');
+    if (climbs.error) fail(climbs.error, 'Failed to load climbs');
+    if (!session.data) return null;
+    return { ...rowToSession(session.data), climbs: climbs.data.map(rowToClimb) };
+}
+
+// ---- Writes ----
+// Callers check the object with fields.validate() first, so they can show the
+// message; the database's own constraints are the backstop.
+
+/** Inserts a new session; returns it as saved. */
+export async function createSession(session) {
+    const { data, error } = await sb.from('sessions')
+        .insert(toRow(SESSION_FIELDS, session))
+        .select()
+        .single();
+    if (error) fail(error, 'Save failed');
+    return rowToSession(data);
+}
+
+/** Saves changes to an existing session (its ID and type never change); returns it as saved. */
+export async function updateSession(session) {
+    const row = toRow(SESSION_FIELDS, session);
+    delete row.session_id;
+    delete row.session_type;
+    const { data, error } = await sb.from('sessions')
+        .update({ ...row, updated_at: new Date().toISOString() })
+        .eq('session_id', session.sessionId)
+        .select()
+        .single();
+    if (error) fail(error, 'Save failed');
+    return rowToSession(data);
+}
+
+/** Inserts a climb; returns it as saved. */
+export async function addClimb(climb) {
+    const { data, error } = await sb.from('climbs')
+        .insert(toRow(CLIMB_FIELDS, climb))
+        .select()
+        .single();
+    if (error) fail(error, 'Couldn’t log the climb');
+    return rowToClimb(data);
 }

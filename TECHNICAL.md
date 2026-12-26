@@ -171,6 +171,10 @@ v2 is being built alongside v1 and served at `/v2/` against the same database un
 
 v1 and v2 share an origin, so they share the stored sign-in and the `lastLocation` preference.
 
+Field definitions for sessions and climbs live in `v2/js/fields.js` (the v2 version of v1's `ENTITY_FIELDS`). `db.js` uses them to map rows, and `app.js` uses them to check a session or climb before saving. Columns not listed there (`media`) are never written by v2.
+
+Climbing sessions (M3): tapping Start writes nothing. The session is inserted the first time Add Climb is tapped, or on Save Session, whichever comes first; after that, saves are updates. Climbs are optional, so a session with none can be saved. New IDs follow v1: `'S' + Date.now()` and `'C' + Date.now()`. A climb logged without a name is saved as `Unnamed <grade>`, because `boulder_name` can't be empty. Session notes that are still the bare template are saved as NULL.
+
 ### v2: updating supabase-js
 
 v2 loads supabase-js as ES modules from jsDelivr's `+esm` builds through the import map in `v2/index.html`. The code imports it by its npm name, `@supabase/supabase-js`. Each file in its import graph (nine files at 2.110.2) is listed in the map's `integrity` section, and the browser refuses any file whose hash doesn't match. If jsDelivr ever rebuilds one of those files, v2 stops at "Loading…"; re-hashing fixes it.

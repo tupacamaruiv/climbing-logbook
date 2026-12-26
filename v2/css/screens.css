@@ -20,3 +20,23 @@
 
 /* ---- Placeholder (screens not built yet) ---- */
 .placeholder__text { color: var(--muted); }
+
+/* Room under the content for the fixed bottom bar. */
+.screen__body--with-bar { padding-top: 16px; padding-bottom: 120px; gap: 20px; }
+
+/* ---- Climbing session ---- */
+.session__where { display: flex; gap: 10px; }
+.session__location { flex-grow: 1; min-width: 0; }
+.session__date { width: 112px; flex-shrink: 0; justify-content: center; font-size: 15px; }
+.session__notes { min-height: 236px; }
+.session__climbs { display: flex; flex-direction: column; gap: 10px; }
+.session__climbs-head { display: flex; justify-content: space-between; align-items: center; }
+.session__no-climbs { color: var(--muted); padding: 4px 0; }
+.session__load-error { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+
+/* ---- Add Climb ---- */
+.add-climb { gap: 18px; }
+.add-climb__top { display: flex; gap: 12px; }
+.add-climb__grade { width: 120px; flex-shrink: 0; }
+.add-climb__name { flex-grow: 1; min-width: 0; }
+.add-climb__notes { min-height: 80px; }

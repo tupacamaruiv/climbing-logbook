@@ -126,3 +126,192 @@
 }
 .status__msg--error { background: var(--danger-bg); color: var(--danger); border: 1px solid #fecaca; }
 .status__msg--success { background: var(--success-bg); color: var(--success); border: 1px solid #bbf7d0; }
+
+/* ---- Header Close button (Add Climb) ---- */
+.topbar__close {
+    width: 44px; height: 44px; margin-right: -10px; margin-left: auto;
+    border: 0; background: transparent; color: var(--on-ink);
+    display: flex; align-items: center; justify-content: center;
+}
+
+/* ---- Small secondary button (Add Climb) ---- */
+.btn-small {
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-input);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.btn-small:disabled { opacity: 0.6; cursor: default; }
+
+.section-title { font-size: 19px; font-weight: 600; }
+
+/* ---- Fixed bottom bar (Save Session, Log Climb) ---- */
+.bottom-bar {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    padding: 16px var(--pad-screen) max(24px, env(safe-area-inset-bottom));
+    background: var(--page);
+    border-top: 1px solid var(--border);
+}
+.bottom-bar > * { display: block; max-width: calc(var(--max-width) - 2 * var(--pad-screen)); margin: 0 auto; }
+.btn--bar { height: 60px; }
+
+/* ---- Textarea ---- */
+.field__textarea {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-input);
+    padding: 12px 14px;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--ink);
+    resize: vertical;
+}
+.field__textarea::placeholder { color: var(--subtle); }
+.field__textarea:focus,
+.field__input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* ---- Picker: a box with the native control invisibly on top ---- */
+.picker {
+    position: relative;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    background: var(--surface);
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-input);
+    font-size: 16px;
+    color: var(--ink);
+    overflow: hidden;
+}
+.picker:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
+.picker__text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker__text--placeholder { color: var(--muted); }
+.picker__control {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    border: 0;
+    margin: 0;
+    font-size: 16px;   /* 16px+ stops iOS zooming in on focus */
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+/* ---- Rating row ---- */
+.rating {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+}
+.rating__btn {
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--border-input);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 16px;
+}
+.rating__btn--on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+
+/* ---- Segmented buttons (send status) ---- */
+.segmented {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+.segmented__btn {
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-input);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 500;
+}
+.segmented__btn--on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+
+/* ---- Stepper ---- */
+.stepper {
+    padding: 12px 12px 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.stepper__label { font-size: 17px; font-weight: 500; }
+.stepper__controls { display: flex; align-items: center; gap: 6px; }
+.stepper__btn {
+    width: 56px; height: 56px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-input);
+    background: var(--surface);
+    color: var(--ink);
+    display: flex; align-items: center; justify-content: center;
+}
+.stepper__btn:disabled { opacity: 0.4; cursor: default; }
+.stepper__value { min-width: 64px; text-align: center; font-size: 40px; font-weight: 600; line-height: 1; }
+
+/* ---- Checkbox rows ---- */
+.check-row {
+    position: relative;
+    min-height: 56px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    font-size: 17px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.check-row:first-child { border-top: 0; }
+.check-row__input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.check-row__box {
+    width: 28px; height: 28px;
+    border: 2px solid var(--on-ink-muted);
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    color: transparent;
+}
+.check-row__input:checked + .check-row__box { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+.check-row__input:focus-visible + .check-row__box { outline: 2px solid var(--ink); outline-offset: 2px; }
+.check-row__box svg { stroke-width: 3; }
+
+/* ---- Tags and climb rows ---- */
+.tag {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.tag--project { background: #fef3c7; color: #92400e; }
+.tag--sent { background: #dcfce7; color: #166534; }
+.tag--plain { background: #f1f5f9; color: var(--muted); }
+
+.climb-row {
+    min-height: 56px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-top: 1px solid var(--border);
+}
+.climb-row:first-child { border-top: 0; }
+.climb-row__name { flex-grow: 1; font-size: 17px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.climb-row__attempts { font-size: 15px; color: var(--muted); }
+.climb-row__grade { width: 36px; text-align: right; font-size: 16px; }

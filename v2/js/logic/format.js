@@ -31,6 +31,16 @@ export function formatShortDate(iso, todayIso) {
     return y === thisYear ? `${MONTHS[m - 1]} ${d}` : `${MONTHS[m - 1]} ${d}, ${y}`;
 }
 
+/**
+ * The name saved for a climb logged without one: 'Unnamed V5'. The column
+ * can't be empty, and this matches how unnamed climbs were named by hand in v1.
+ */
+export function climbName(name, grade) {
+    const trimmed = (name || '').trim();
+    if (trimmed) return trimmed;
+    return grade ? `Unnamed ${grade}` : 'Unnamed';
+}
+
 /** What a session is called in lists: its location, or 'Training'. */
 export function sessionName(session) {
     return session.sessionType === 'training' ? 'Training' : (session.location || 'Climbing');

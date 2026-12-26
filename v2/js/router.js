@@ -4,7 +4,8 @@
 //   #/sessions              all sessions (M5)
 //   #/climbing/new          new climbing session (M3)
 //   #/training/new          new training session (M4)
-//   #/session/<sessionId>   open a past session (M3-M5)
+//   #/session/<sessionId>   open a session (climbing from M3, training in M4)
+//   #/session/<sessionId>/climb/new   Add Climb (M3)
 //
 // parse() is a plain function so it can be checked without a page.
 
@@ -14,6 +15,7 @@ const ROUTES = [
     { name: 'newClimbing',  pattern: ['climbing', 'new'] },
     { name: 'newTraining',  pattern: ['training', 'new'] },
     { name: 'session',      pattern: ['session', ':sessionId'] },
+    { name: 'addClimb',     pattern: ['session', ':sessionId', 'climb', 'new'] },
 ];
 
 /** '#/session/S123' -> { name: 'session', params: { sessionId: 'S123' } }. Unknown -> home. */
@@ -47,9 +49,21 @@ export function go(name, params) {
     location.hash = href(name, params);
 }
 
+let emit = () => {};
+
+/**
+ * Swaps the current history entry for another route, without adding one, and
+ * reports it right away. Used when a new session gets its ID: #/climbing/new
+ * becomes #/session/S123, so Back never returns to the unsaved form.
+ */
+export function replace(name, params) {
+    history.replaceState(history.state, '', href(name, params));
+    emit();
+}
+
 /** Calls onChange(route) now and on every hash change. */
 export function start(onChange) {
-    const emit = () => onChange(parse(location.hash));
+    emit = () => onChange(parse(location.hash));
     window.addEventListener('hashchange', emit);
     emit();
 }
