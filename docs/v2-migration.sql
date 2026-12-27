@@ -1,5 +1,5 @@
 -- =====================================================================
--- Climbing Logger v2: database migration
+-- My Logbook v2: database migration
 -- =====================================================================
 -- Status: Reviewed and approved 2026-12-26 (closes M0). PART 1 ran and
 -- committed 2026-12-26 (M1). PART 2 ran and committed 2026-12-27 (M5);

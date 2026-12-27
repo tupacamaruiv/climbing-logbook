@@ -181,6 +181,10 @@ Training sessions (M4) save the same way: tapping Start writes nothing, and the 
 
 The "Last:" line and an exercise's first-set values come from `db.getLastSet`: the exercise's latest `training` row dated before the session. It goes by the row's own date rather than its session, so v1 sets saved without a `session_id` before cutover still count. Step and display rules live in `v2/js/logic/steppers.js`.
 
+### v2: file stamps
+
+GitHub Pages lets browsers keep files for 10 minutes, so right after a push a phone could show old styles or mix old and new modules. To prevent that, every CSS and JS link in `v2/index.html` ends in `?v=` plus a short hash of the file. Modules still import each other by plain path; the import map sends each path to its stamped address. After changing, adding or removing anything in `v2/css/` or `v2/js/`, run `python tools/stamp.py` and commit `v2/index.html` with the change. The GitHub Actions check fails if a stamp is out of date. `index.html` itself isn't stamped, so an open page needs one refresh to pick up a new version.
+
 ### v2: updating supabase-js
 
 v2 loads supabase-js as ES modules from jsDelivr's `+esm` builds through the import map in `v2/index.html`. The code imports it by its npm name, `@supabase/supabase-js`. Each file in its import graph (nine files at 2.110.2) is listed in the map's `integrity` section, and the browser refuses any file whose hash doesn't match. If jsDelivr ever rebuilds one of those files, v2 stops at "Loading…"; re-hashing fixes it.
@@ -195,6 +199,7 @@ climbing-logbook/
 ├── v2/                 # v2, in progress (index.html, css/, js/); see "v2" above
 ├── README.md           # Project overview and data structure
 ├── TECHNICAL.md        # This document
+├── tools/              # stamp.py: file stamps for v2 (see "v2: file stamps")
 ├── backups/            # Periodic JSON snapshots of the live Supabase data
 └── .github/            # CI: syntax check (v1 inline script, v2 modules)
 ```

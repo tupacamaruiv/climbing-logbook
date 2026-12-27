@@ -17,7 +17,7 @@ import { formatHeaderDate } from '../logic/format.js';
 
 export function render(container, data, actions) {
     container.replaceChildren(
-        topbar({ title: 'Climbing Logger', date: formatHeaderDate(data.today) }),
+        topbar({ title: 'My Logbook', date: formatHeaderDate(data.today) }),
         h('div', { class: 'screen__body' },
             locationField(data, actions),
             h('div', { class: 'home__start' },

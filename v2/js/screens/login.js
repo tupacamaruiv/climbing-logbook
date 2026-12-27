@@ -34,7 +34,7 @@ export function render(container, data, actions) {
     );
 
     container.replaceChildren(
-        topbar({ title: 'Climbing Logger' }),
+        topbar({ title: 'My Logbook' }),
         h('div', { class: 'screen__body' }, form),
     );
 

@@ -4,24 +4,51 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1e293b">
-    <title>Climbing Logger</title>
+    <title>My Logbook</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/base.css">
-    <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/screens.css">
+    <link rel="stylesheet" href="css/base.css?v=f1fc4b1c">
+    <link rel="stylesheet" href="css/components.css?v=11bfd4c4">
+    <link rel="stylesheet" href="css/screens.css?v=19f41379">
     <!--
       supabase-js as ES modules from jsDelivr, pinned to the version v1 uses.
       Code imports it by its npm name ('@supabase/supabase-js'), so moving to an
       npm build later changes only this map. Every file in its import graph has
       an integrity hash; when bumping the version, re-hash all of them (see
       TECHNICAL.md, "v2: updating supabase-js").
+
+      The ?v= stamps on our own files are written by tools/stamp.py; run it
+      after changing anything in css/ or js/.
     -->
     <script type="importmap">
     {
         "imports": {
-            "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.2/+esm"
+            "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.2/+esm",
+            "./js/components/climb-row.js": "./js/components/climb-row.js?v=26ddd3fa",
+            "./js/components/confirm-sheet.js": "./js/components/confirm-sheet.js?v=2ce3cc81",
+            "./js/components/picker.js": "./js/components/picker.js?v=868922f3",
+            "./js/components/rating-row.js": "./js/components/rating-row.js?v=ce35ecd2",
+            "./js/components/session-row.js": "./js/components/session-row.js?v=7447d612",
+            "./js/components/status.js": "./js/components/status.js?v=74c55ee3",
+            "./js/components/stepper.js": "./js/components/stepper.js?v=2dcf9a96",
+            "./js/components/topbar.js": "./js/components/topbar.js?v=9d2443d7",
+            "./js/db.js": "./js/db.js?v=69bf1daa",
+            "./js/dom.js": "./js/dom.js?v=ec31eee4",
+            "./js/fields.js": "./js/fields.js?v=d98e9d98",
+            "./js/logic/format.js": "./js/logic/format.js?v=60975cc8",
+            "./js/logic/grades.js": "./js/logic/grades.js?v=d7b961ea",
+            "./js/logic/months.js": "./js/logic/months.js?v=d662fbca",
+            "./js/logic/notes.js": "./js/logic/notes.js?v=cfc9df80",
+            "./js/logic/steppers.js": "./js/logic/steppers.js?v=04aec423",
+            "./js/router.js": "./js/router.js?v=b74122d1",
+            "./js/screens/add-climb.js": "./js/screens/add-climb.js?v=73ac298d",
+            "./js/screens/climbing-session.js": "./js/screens/climbing-session.js?v=fc146e5a",
+            "./js/screens/home.js": "./js/screens/home.js?v=dcbad2b6",
+            "./js/screens/login.js": "./js/screens/login.js?v=2b74b89d",
+            "./js/screens/sessions.js": "./js/screens/sessions.js?v=49ddbc6d",
+            "./js/screens/training-session.js": "./js/screens/training-session.js?v=36e739bf",
+            "./js/state.js": "./js/state.js?v=8638dbc1"
         },
         "integrity": {
             "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.2/+esm": "sha384-Qro1GNjK7zv+LWj1RNbY6Li4gzxTsSqs18bwhLjFSaRy0QmADgGsMqWcpI6fO1Wx",
@@ -36,11 +63,11 @@
         }
     }
     </script>
-    <script type="module" src="js/app.js"></script>
+    <script type="module" src="js/app.js?v=f5838211"></script>
 </head>
 <body>
     <main id="app" class="app"><p class="boot">Loading…</p></main>
     <div id="status" class="status" role="status" aria-live="polite"></div>
-    <noscript>Climbing Logger needs JavaScript.</noscript>
+    <noscript>My Logbook needs JavaScript.</noscript>
 </body>
 </html>

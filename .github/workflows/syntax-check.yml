@@ -11,7 +11,8 @@
 #   an .mjs extraction (node --check parses as CommonJS by default).
 #
 # v2: each file is copied to .mjs so node parses it as an ES module. This
-# checks syntax only; imports are not resolved.
+# checks syntax only; imports are not resolved. The stamp check fails when a
+# CSS or JS file changed without running tools/stamp.py.
 name: syntax-check
 on: [push, pull_request]
 jobs:
@@ -34,3 +35,5 @@ jobs:
             node --check /tmp/check.mjs || { echo "::error file=$f::syntax error in $f"; status=1; }
           done
           exit $status
+      - name: Check v2 file stamps
+        run: python3 tools/stamp.py --check
