@@ -21,6 +21,11 @@ let state = {
     recentSessions: null,      // null = not loaded yet
     homeError: null,
 
+    // All Sessions (M5): { filter ('all' | 'climbing' | 'training'), sessions
+    //   (newest first; null = first page not loaded), hasMore, loadingMore,
+    //   error }. null = not open yet.
+    sessionList: null,
+
     // Climbing session screen (M3). The session on screen, saved or not:
     // { sessionId, sessionType, isNew, date, location, rating, notes,
     //   climbs, loading, loadError, notFound, dirty, saving }. null = none open.

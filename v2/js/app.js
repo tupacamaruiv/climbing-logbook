@@ -9,13 +9,14 @@ import { SESSION_FIELDS, CLIMB_FIELDS, TRAINING_FIELDS, validate } from './field
 import { localToday, climbName } from './logic/format.js';
 import { notesForEditing, notesForSaving } from './logic/notes.js';
 import { startingEntry, stepReps, stepWeight, parseWeight, formatWeight } from './logic/steppers.js';
+import { appendPage } from './logic/months.js';
 import { showStatus } from './components/status.js';
 import * as loginScreen from './screens/login.js';
 import * as homeScreen from './screens/home.js';
 import * as climbingScreen from './screens/climbing-session.js';
 import * as addClimbScreen from './screens/add-climb.js';
 import * as trainingScreen from './screens/training-session.js';
-import * as placeholderScreen from './screens/placeholder.js';
+import * as sessionsScreen from './screens/sessions.js';
 
 const root = document.getElementById('app');
 
@@ -45,7 +46,9 @@ function render(s) {
             }, homeActions);
             break;
         case 'sessions':
-            placeholder('All Sessions', 'The full session list arrives in M5.');
+            if (s.sessionList) {
+                sessionsScreen.render(root, { today: localToday(), list: s.sessionList }, sessionsActions);
+            }
             break;
         case 'newTraining':
             if (s.training) renderTraining(s);
@@ -79,10 +82,6 @@ function renderTraining(s) {
         session: s.training,
         exercises: s.exercises,
     }, trainingActions);
-}
-
-function placeholder(title, text) {
-    placeholderScreen.render(root, { title, text }, { back: () => router.go('home') });
 }
 
 // ---- Sign-in ----
@@ -124,6 +123,76 @@ const homeActions = {
         }
     },
 };
+
+// ---- All Sessions ----
+// 50 sessions a page, filtered in the query (decided 2026-12-26). Coming back
+// from a session keeps the filter, the pages loaded and the scroll position,
+// and quietly reloads those pages so edits show.
+
+const PAGE_SIZE = 50;
+let listRequest = 0;   // a newer request makes older answers stale
+
+function newSessionList(filter) {
+    return { filter, sessions: null, hasMore: false, loadingMore: false, error: null };
+}
+
+function updateList(patch) {
+    state.set({ sessionList: { ...state.get().sessionList, ...patch } });
+}
+
+/** Loads the first page, or with refresh every page already shown. */
+async function loadSessionList({ refresh = false } = {}) {
+    const list = state.get().sessionList;
+    const token = ++listRequest;
+    if (!refresh) updateList({ error: null });
+    try {
+        const limit = refresh ? Math.max(PAGE_SIZE, list.sessions.length) : PAGE_SIZE;
+        const page = await db.getSessions({ type: list.filter, offset: 0, limit });
+        if (token !== listRequest) return;
+        updateList({ sessions: page.sessions, hasMore: page.hasMore, loadingMore: false });
+    } catch (err) {
+        if (token !== listRequest) return;
+        handleDbError(err);
+        if (!refresh) updateList({ error: err.message });
+    }
+}
+
+const sessionsActions = {
+    back: () => router.go('home'),
+    setFilter(filter) {
+        listRequest++;
+        state.set({ sessionList: newSessionList(filter) });
+        window.scrollTo(0, 0);
+        loadSessionList();
+    },
+    async showMore() {
+        const list = state.get().sessionList;
+        if (list.loadingMore || !list.hasMore) return;
+        const token = ++listRequest;
+        updateList({ loadingMore: true });
+        try {
+            const page = await db.getSessions({ type: list.filter, offset: list.sessions.length, limit: PAGE_SIZE });
+            if (token !== listRequest) return;
+            const now = state.get().sessionList;
+            updateList({ sessions: appendPage(now.sessions, page.sessions), hasMore: page.hasMore, loadingMore: false });
+        } catch (err) {
+            if (token !== listRequest) return;
+            updateList({ loadingMore: false });
+            handleDbError(err);
+        }
+    },
+    openSession: (sessionId) => router.go('session', { sessionId }),
+    retry: () => loadSessionList(),
+};
+
+// A session opened from All Sessions goes back there (Back and Save);
+// one opened anywhere else goes to Home.
+let sessionFromList = false;
+
+function leaveSession() {
+    if (sessionFromList) history.back();
+    else router.go('home');
+}
 
 // ---- Climbing session ----
 // Saving (decided 2026-12-26): nothing is written when Start is tapped. The
@@ -219,7 +288,7 @@ const climbingActions = {
     back() {
         const c = state.get().climbing;
         if (c?.dirty && !confirm('Leave without saving your changes to this session?')) return;
-        router.go('home');
+        leaveSession();
     },
     setLocation: (location) => updateClimbing({ location, dirty: true }),
     setDate: (date) => updateClimbing({ date, dirty: true }),
@@ -231,7 +300,7 @@ const climbingActions = {
         const wasNew = c.isNew;
         if (!(await saveClimbing())) return;
         showStatus(wasNew ? 'Session logged' : 'Session saved');
-        router.go('home');
+        leaveSession();
     },
     async addClimb() {
         const c = state.get().climbing;
@@ -411,7 +480,7 @@ const trainingActions = {
     back() {
         const t = state.get().training;
         if ((t?.dirty || (t && editChanged(t))) && !confirm('Leave without saving your changes to this session?')) return;
-        router.go('home');
+        leaveSession();
     },
     setDate(date) {
         const t = state.get().training;
@@ -578,7 +647,7 @@ const trainingActions = {
         const wasNew = t.isNew;
         if (!(await saveTraining())) return;
         showStatus(wasNew ? 'Session logged' : 'Session saved');
-        router.go('home');
+        leaveSession();
     },
 };
 
@@ -783,6 +852,12 @@ function enterPatch(route, prev) {
     switch (route.name) {
         case 'home':
             return { climbing: null, addClimb: null, training: null };
+        case 'sessions': {
+            const closed = { climbing: null, addClimb: null, training: null };
+            if (prev.name === 'session' && s.sessionList?.sessions) return closed;
+            listRequest++;
+            return { ...closed, sessionList: newSessionList('all') };
+        }
         case 'newTraining':
             return { training: newTrainingDraft(), climbing: null };
         case 'newClimbing': {
@@ -817,6 +892,10 @@ function loadFor(route) {
         case 'home':
             loadHome();
             break;
+        case 'sessions':
+            if (!s.sessionList) state.set({ sessionList: newSessionList('all') });
+            loadSessionList({ refresh: !!state.get().sessionList.sessions });
+            break;
         case 'newClimbing':
             loadLocations();
             break;
@@ -838,17 +917,25 @@ function loadFor(route) {
 }
 
 let sessionScrollY = 0;
+let listScrollY = 0;
 
 router.start((route) => {
     const prev = state.get().route;
     const isClimbForm = (r) => r.name === 'addClimb' || r.name === 'editClimb';
     if (isClimbForm(route) && prev.name === 'session') sessionScrollY = window.scrollY;
+    if (route.name === 'session' && prev.name === 'sessions') {
+        listScrollY = window.scrollY;
+        sessionFromList = true;
+    } else if (route.name !== 'session' && !isClimbForm(route)) {
+        sessionFromList = false;
+    }
 
     state.set({ route, ...enterPatch(route, prev) });
 
     const sameRoute = prev.name === route.name && prev.params.sessionId === route.params.sessionId
         && prev.params.climbId === route.params.climbId;
     if (isClimbForm(prev) && route.name === 'session') window.scrollTo(0, sessionScrollY);
+    else if (prev.name === 'session' && route.name === 'sessions') window.scrollTo(0, listScrollY);
     else if (!sameRoute) window.scrollTo(0, 0);
 
     if (state.get().user && !sameRoute) loadFor(route);
@@ -871,6 +958,7 @@ db.onAuthChange((user) => {
         // kept: an expired sign-in lands here mid-session, and signing back in
         // should bring back what was typed (Sign Out itself is only on Home,
         // where neither is open).
-        state.set({ locations: null, exercises: null, recentSessions: null, selectedLocation: '', homeError: null });
+        state.set({ locations: null, exercises: null, recentSessions: null, selectedLocation: '', homeError: null,
+                    sessionList: null });
     }
 });

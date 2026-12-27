@@ -18,8 +18,13 @@
 .home__view-all { text-align: center; }
 .home__footer { display: flex; justify-content: center; margin-top: 8px; }
 
-/* ---- Placeholder (screens not built yet) ---- */
-.placeholder__text { color: var(--muted); }
+/* ---- All Sessions ---- */
+.sessions { padding-top: 16px; gap: 16px; }
+.sessions__filter { height: 48px; }
+.sessions__month { display: flex; flex-direction: column; gap: 8px; }
+.sessions__month-title { font-size: 18px; font-weight: 600; }
+.sessions__error { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.sessions__more { margin-top: 8px; }
 
 /* Room under the content for the fixed bottom bar. */
 .screen__body--with-bar { padding-top: 16px; padding-bottom: 120px; gap: 20px; }

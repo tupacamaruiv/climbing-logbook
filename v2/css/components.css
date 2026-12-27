@@ -244,6 +244,7 @@
     font-weight: 500;
 }
 .segmented__btn--on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.segmented--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* ---- Stepper ---- */
 .stepper {

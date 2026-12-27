@@ -99,6 +99,28 @@ export async function getRecentSessions(limit = 5) {
 }
 
 /**
+ * A page of sessions for All Sessions, newest first: { sessions, hasMore }.
+ * type: 'all', 'climbing' or 'training'; the filter is part of the query, so
+ * paging counts only that type. One extra row is fetched to tell whether
+ * there's another page. session_id breaks ties so pages never overlap.
+ */
+export async function getSessions({ type = 'all', offset = 0, limit = 50 } = {}) {
+    let query = sb.from('sessions')
+        .select('session_id, session_type, date, location, created_at');
+    if (type !== 'all') query = query.eq('session_type', type);
+    const { data, error } = await query
+        .order('date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('session_id', { ascending: false })
+        .range(offset, offset + limit);   // inclusive: limit + 1 rows
+    if (error) fail(error, 'Failed to load sessions');
+    return {
+        sessions: data.slice(0, limit).map(rowToSession),
+        hasMore: data.length > limit,
+    };
+}
+
+/**
  * One session with its climbs and its sets (each oldest first), or null if
  * it doesn't exist. A climbing session has no sets and a training session no
  * climbs; both are asked for at once so it's one round trip either way.
@@ -133,8 +155,8 @@ export async function getExercises() {
 /**
  * The exercise's latest set before `beforeDate` ('YYYY-MM-DD'), as
  * { reps, weight, date }, or null if it has none (Theme C, "Last performance").
- * Goes by the set's own date rather than its session, so v1 sets saved
- * without a session until cutover count too.
+ * Goes by the set's own date, which always matches its session's date
+ * (moveSessionSets keeps them in step).
  */
 export async function getLastSet(exercise, beforeDate) {
     const { data, error } = await sb.from('training')

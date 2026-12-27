@@ -1,4 +1,4 @@
-// One session in a list: type marker, name, date. Used by Home and (M5) All Sessions.
+// One session in a list: type marker, name, date. Used by Home and All Sessions.
 
 import { h } from '../dom.js';
 import { formatShortDate, sessionName } from '../logic/format.js';

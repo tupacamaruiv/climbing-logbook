@@ -2,14 +2,15 @@
 -- Climbing Logger v2: database migration
 -- =====================================================================
 -- Status: Reviewed and approved 2026-12-26 (closes M0). PART 1 ran and
--- committed 2026-12-26 (M1). PART 2 not run yet.
+-- committed 2026-12-26 (M1). PART 2 ran and committed 2026-12-27 (M5);
+-- verified: training.session_id NOT NULL, both session_id keys cascade.
 -- Written 2026-12-26 against the live schema; row counts in comments are
 -- from the live database on that day and will drift, so every check
 -- below computes its expectation instead of hard-coding it.
 --
 -- Two parts:
 --   PART 1 (M1)       runs before v2 is built. v1 keeps working.
---   PART 2 (cutover)  runs in M5, when v2 replaces v1.
+--   PART 2 (M5)       runs at the start of M5 (v1 is no longer used).
 --
 -- Before PART 1:
 --   1. Take a fresh snapshot into backups/<date>/ (all five tables).
@@ -213,63 +214,114 @@ COMMIT;
 
 
 -- =====================================================================
--- PART 2 (cutover, M5): run when v2 replaces v1, not before
+-- PART 2 (M5): run once, on its own (paste only this part)
 -- =====================================================================
--- By then v1 is retired, so nothing writes training rows without a session.
---
--- BEGIN;
---
--- -- 0. Re-link rows whose date was changed in v1's Edit tab after M1: their
--- --    session_id still points at the old date's session. Clearing it lets
--- --    step a attach them to a session on their new date.
--- UPDATE training t
--- SET session_id = NULL
--- FROM sessions s
--- WHERE s.session_id = t.session_id AND s.date <> t.date;
---
--- -- a. Attach any training rows v1 logged after M1 (and rows cleared in
--- --    step 0). Reuse a training session on the same date if there is one,
--- --    else create one.
--- INSERT INTO sessions (session_id, date, created_at, session_type)
--- SELECT 'ST' || to_char(t.date, 'YYYYMMDD'), t.date, min(t.created_at), 'training'
--- FROM training t
--- WHERE t.session_id IS NULL
---   AND NOT EXISTS (SELECT 1 FROM sessions s
---                   WHERE s.session_type = 'training' AND s.date = t.date)
--- GROUP BY t.date
--- ON CONFLICT (session_id) DO NOTHING;
---
--- UPDATE training t
--- SET session_id = (SELECT s.session_id FROM sessions s
---                   WHERE s.session_type = 'training' AND s.date = t.date
---                   ORDER BY s.created_at LIMIT 1)
--- WHERE t.session_id IS NULL;
---
--- -- a2. Drop migrated training sessions that step 0 left with no sets and
--- --     that were never rated or given notes in v2.
--- DELETE FROM sessions s
--- WHERE s.session_type = 'training' AND s.session_id LIKE 'ST%'
---   AND s.rating IS NULL AND coalesce(s.notes, '') = ''
---   AND NOT EXISTS (SELECT 1 FROM training t WHERE t.session_id = s.session_id);
---
--- -- b. Split any multi-set rows v1 logged after M1 (same as PART 1, step 3).
--- INSERT INTO training (training_id, date, exercise, sets, reps, weight,
---                       performance_highlight, notes, created_at, updated_at, session_id)
--- SELECT t.training_id || '-' || n, t.date, t.exercise, 1, t.reps, t.weight,
---        false, NULL, t.created_at + (n - 1) * interval '1 millisecond', NULL, t.session_id
--- FROM training t CROSS JOIN LATERAL generate_series(2, t.sets) AS n
--- WHERE t.sets > 1;
--- UPDATE training SET sets = 1 WHERE sets > 1;
---
--- -- c. Every set belongs to a session from now on.
--- ALTER TABLE training ALTER COLUMN session_id SET NOT NULL;
---
--- -- d. Deleting a session deletes its climbs or sets (decided 2026-12-26).
--- ALTER TABLE climbs   DROP CONSTRAINT climbs_session_id_fkey;
--- ALTER TABLE climbs   ADD  CONSTRAINT climbs_session_id_fkey
---   FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE;
--- ALTER TABLE training DROP CONSTRAINT training_session_id_fkey;
--- ALTER TABLE training ADD  CONSTRAINT training_session_id_fkey
---   FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE;
---
--- COMMIT;
+-- Moved up from cutover on 2026-12-26: v1 is no longer used.
+-- Re-checked 2026-12-26 against the live data after M3 and M4 (backup
+-- backups/2026-12-26-pre-part2/): every training row is linked to a
+-- training session on its own date and none has sets > 1, so steps 1-3 are
+-- expected to change nothing. They stay in case something changes before
+-- the run. v2-created sessions (IDs 'S' + ms) are never touched: step 2
+-- only removes empty, unrated, note-less migrated sessions ('ST...').
+-- After this, v1's Training tab can't save (it sends no session_id).
+
+BEGIN;
+
+-- 0. Preflight
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = 'public' AND table_name = 'training'
+                   AND column_name = 'session_id' AND is_nullable = 'YES') THEN
+    RAISE EXCEPTION 'training.session_id is already NOT NULL: PART 2 has already run';
+  END IF;
+END $$;
+
+CREATE TEMP TABLE m5_before ON COMMIT DROP AS
+SELECT (SELECT count(*) FROM sessions WHERE session_type = 'climbing') AS climbing_sessions,
+       (SELECT count(*) FROM climbs)                                   AS climbs,
+       (SELECT count(*) FROM training)                                 AS training,
+       (SELECT coalesce(sum(sets - 1), 0) FROM training WHERE sets > 1) AS extra_set_rows;
+
+-- 1. Re-link rows whose date was changed in v1's Edit tab after M1: their
+--    session_id still points at the old date's session. Clearing it lets
+--    the next statements attach them to a session on their new date.
+UPDATE training t
+SET session_id = NULL
+FROM sessions s
+WHERE s.session_id = t.session_id AND s.date <> t.date;
+
+-- 2. Attach any training rows without a session. Reuse a training session
+--    on the same date if there is one (the earliest), else create one.
+INSERT INTO sessions (session_id, date, created_at, session_type)
+SELECT 'ST' || to_char(t.date, 'YYYYMMDD'), t.date, min(t.created_at), 'training'
+FROM training t
+WHERE t.session_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM sessions s
+                  WHERE s.session_type = 'training' AND s.date = t.date)
+GROUP BY t.date
+ON CONFLICT (session_id) DO NOTHING;
+
+UPDATE training t
+SET session_id = (SELECT s.session_id FROM sessions s
+                  WHERE s.session_type = 'training' AND s.date = t.date
+                  ORDER BY s.created_at LIMIT 1)
+WHERE t.session_id IS NULL;
+
+--    Drop migrated training sessions that step 1 left with no sets and
+--    that were never rated or given notes in v2.
+DELETE FROM sessions s
+WHERE s.session_type = 'training' AND s.session_id LIKE 'ST%'
+  AND s.rating IS NULL AND coalesce(s.notes, '') = ''
+  AND NOT EXISTS (SELECT 1 FROM training t WHERE t.session_id = s.session_id);
+
+-- 3. Split any multi-set rows (same as PART 1, step 3).
+INSERT INTO training (training_id, date, exercise, sets, reps, weight,
+                      performance_highlight, notes, created_at, updated_at, session_id)
+SELECT t.training_id || '-' || n, t.date, t.exercise, 1, t.reps, t.weight,
+       false, NULL, t.created_at + (n - 1) * interval '1 millisecond', NULL, t.session_id
+FROM training t CROSS JOIN LATERAL generate_series(2, t.sets) AS n
+WHERE t.sets > 1;
+UPDATE training SET sets = 1 WHERE sets > 1;
+
+-- 4. Every set belongs to a session from now on.
+ALTER TABLE training ALTER COLUMN session_id SET NOT NULL;
+
+-- 5. Deleting a session deletes its climbs or sets (decided 2026-12-26).
+ALTER TABLE climbs   DROP CONSTRAINT climbs_session_id_fkey;
+ALTER TABLE climbs   ADD  CONSTRAINT climbs_session_id_fkey
+  FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE;
+ALTER TABLE training DROP CONSTRAINT training_session_id_fkey;
+ALTER TABLE training ADD  CONSTRAINT training_session_id_fkey
+  FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE;
+
+-- 6. Checks: roll back unless everything adds up
+DO $$
+DECLARE b m5_before; n int;
+BEGIN
+  SELECT * INTO b FROM m5_before;
+
+  SELECT count(*) INTO n FROM sessions WHERE session_type = 'climbing';
+  IF n <> b.climbing_sessions THEN RAISE EXCEPTION 'climbing sessions: % (expected %)', n, b.climbing_sessions; END IF;
+
+  SELECT count(*) INTO n FROM climbs;
+  IF n <> b.climbs THEN RAISE EXCEPTION 'climbs: % (expected %)', n, b.climbs; END IF;
+
+  SELECT count(*) INTO n FROM training;
+  IF n <> b.training + b.extra_set_rows THEN
+    RAISE EXCEPTION 'training rows: % (expected %)', n, b.training + b.extra_set_rows;
+  END IF;
+
+  SELECT count(*) INTO n FROM training t JOIN sessions s USING (session_id)
+  WHERE s.date <> t.date OR s.session_type <> 'training';
+  IF n > 0 THEN RAISE EXCEPTION '% training row(s) linked to the wrong session', n; END IF;
+
+  SELECT count(*) INTO n FROM pg_constraint
+  WHERE conname IN ('climbs_session_id_fkey', 'training_session_id_fkey')
+    AND contype = 'f' AND confdeltype = 'c';
+  IF n <> 2 THEN RAISE EXCEPTION 'expected 2 ON DELETE CASCADE keys, found %', n; END IF;
+
+  RAISE NOTICE 'M5 PART 2 checks passed';
+END $$;
+
+COMMIT;

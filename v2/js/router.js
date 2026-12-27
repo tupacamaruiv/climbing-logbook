@@ -1,7 +1,7 @@
 // Hash routes (architecture rule 6): GitHub Pages can't rewrite URLs.
 //
 //   #/                      home
-//   #/sessions              all sessions (M5)
+//   #/sessions              All Sessions
 //   #/climbing/new          new climbing session (M3)
 //   #/training/new          new training session (M4)
 //   #/session/<sessionId>   open a session (climbing or training)
