@@ -1,6 +1,8 @@
 // Training session (mockups D · Training session and D · Edit a set): date,
 // one card per exercise, Add Exercise, rating, Training Notes, Save Session.
 // Sets are optional: a session can be saved with just a rating and notes.
+// A session opened from a list says Save Changes; once saved, Delete Session
+// sits below the content and asks first in a bottom sheet.
 //
 // The open exercise's card shows its "Last:" line, the sets logged so far
 // and big Reps and Weight steppers with "Log Set N". Other exercises
@@ -16,7 +18,8 @@
 //            addExercise(name), changeExercise(from, to), removeExercise(name),
 //            openExercise(name), stepReps(target, delta), stepWeight(target, delta),
 //            typeWeight(target, text), logSet(), editSet(trainingId), doneEdit(),
-//            askDeleteSet(), cancelDeleteSet(), confirmDeleteSet(), save(), retry() }
+//            askDeleteSet(), cancelDeleteSet(), confirmDeleteSet(), save(), retry(),
+//            askDeleteSession(), cancelDeleteSession(), confirmDeleteSession() }
 //   target is 'entry' (the next set) or 'edit' (the set being edited).
 
 import { h, icon } from '../dom.js';
@@ -25,7 +28,7 @@ import { picker } from '../components/picker.js';
 import { ratingRow } from '../components/rating-row.js';
 import { stepper } from '../components/stepper.js';
 import { confirmSheet } from '../components/confirm-sheet.js';
-import { formatHeaderDate } from '../logic/format.js';
+import { formatHeaderDate, sessionDeletePrompt } from '../logic/format.js';
 import {
     exerciseOrder, exerciseSummary, lastLine, repsText, weightText, parseWeight,
 } from '../logic/steppers.js';
@@ -65,12 +68,23 @@ export function render(container, data, actions) {
                         onInput: (e) => actions.setNotes(e.target.value),
                     })),
             ),
+            !s.isNew && h('button', {
+                type: 'button', class: 'link-btn link-btn--danger session__delete',
+                disabled: busy, onClick: actions.askDeleteSession,
+            }, 'Delete Session'),
         ),
         h('div', { class: 'bottom-bar' },
             h('button', {
                 type: 'button', class: 'btn btn--primary btn--bar',
-                disabled: busy, onClick: actions.save,
-            }, s.saving ? 'Saving…' : 'Save Session')),
+                disabled: busy || s.deletingSession, onClick: actions.save,
+            }, s.saving ? 'Saving…' : (s.startedHere ? 'Save Session' : 'Save Changes'))),
+        ...(s.confirmingSessionDelete ? [confirmSheet({
+            title: 'Delete this session?',
+            ...sessionDeletePrompt(s, s.sets.length, data.today),
+            busy: s.deletingSession,
+            onConfirm: actions.confirmDeleteSession,
+            onCancel: actions.cancelDeleteSession,
+        })] : []),
         ...(deleting ? [confirmSheet({
             title: 'Delete this set?',
             text: `${deleting.exercise}, set ${setNumber(s.sets, deleting)}: ${repsText(deleting.reps)} @ ${weightText(deleting.weight)} will be deleted. This can’t be undone.`,

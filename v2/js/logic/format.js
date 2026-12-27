@@ -45,3 +45,18 @@ export function climbName(name, grade) {
 export function sessionName(session) {
     return session.sessionType === 'training' ? 'Training' : (session.location || 'Climbing');
 }
+
+/**
+ * Delete Session's confirmation: what goes with it (mockup D · Delete confirmation).
+ * count is its saved climbs (climbing) or sets (training).
+ * -> { text: 'Peak Boulders on Dec 20 and its 2 climbs will be deleted. …', confirmLabel }
+ */
+export function sessionDeletePrompt(session, count, todayIso) {
+    const one = session.sessionType === 'training' ? 'set' : 'climb';
+    const noun = count === 1 ? one : one + 's';
+    const what = `${sessionName(session)} on ${formatShortDate(session.date, todayIso)}`;
+    return {
+        text: `${what}${count ? ` and its ${count} ${noun}` : ''} will be deleted. This can’t be undone.`,
+        confirmLabel: count ? `Delete Session and ${noun[0].toUpperCase()}${noun.slice(1)}` : 'Delete Session',
+    };
+}

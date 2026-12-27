@@ -37,6 +37,7 @@
 .session__climbs { display: flex; flex-direction: column; gap: 10px; }
 .session__climbs-head { display: flex; justify-content: space-between; align-items: center; }
 .session__no-climbs { color: var(--muted); padding: 4px 0; }
+.session__delete { align-self: center; }
 .session__load-error { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 
 /* ---- Add Climb ---- */

@@ -1,5 +1,7 @@
 // Climbing session: location and date, rating, Session Notes, Climbs, Save Session.
 // Climbs are optional: a session can be saved with an empty Climbs list (quick log).
+// A session opened from a list says Save Changes; once saved, Delete Session
+// sits below the content and asks first in a bottom sheet.
 //
 // data: {
 //   today,       'YYYY-MM-DD'
@@ -7,14 +9,16 @@
 //   locations,   active location names, or null while loading
 // }
 // actions: { back(), setLocation(name), setDate(iso), setRating(n | null),
-//            setNotes(text), addClimb(), openClimb(climbId), save(), retry() }
+//            setNotes(text), addClimb(), openClimb(climbId), save(), retry(),
+//            askDeleteSession(), cancelDeleteSession(), confirmDeleteSession() }
 
 import { h, icon } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { picker } from '../components/picker.js';
 import { ratingRow } from '../components/rating-row.js';
 import { climbRow } from '../components/climb-row.js';
-import { formatShortDate } from '../logic/format.js';
+import { confirmSheet } from '../components/confirm-sheet.js';
+import { formatShortDate, sessionDeletePrompt } from '../logic/format.js';
 
 export function render(container, data, actions) {
     const s = data.session;
@@ -46,12 +50,23 @@ export function render(container, data, actions) {
                 h('label', { class: 'field__label', for: 'session-notes' }, 'Session Notes'),
                 notes),
             climbsSection(s, actions),
+            !s.isNew && h('button', {
+                type: 'button', class: 'link-btn link-btn--danger session__delete',
+                disabled: s.saving, onClick: actions.askDeleteSession,
+            }, 'Delete Session'),
         ),
         h('div', { class: 'bottom-bar' },
             h('button', {
                 type: 'button', class: 'btn btn--primary btn--bar',
-                disabled: s.saving, onClick: actions.save,
-            }, s.saving ? 'Saving…' : 'Save Session')),
+                disabled: s.saving || s.deletingSession, onClick: actions.save,
+            }, s.saving ? 'Saving…' : (s.startedHere ? 'Save Session' : 'Save Changes'))),
+        ...(s.confirmingSessionDelete ? [confirmSheet({
+            title: 'Delete this session?',
+            ...sessionDeletePrompt(s, s.climbs.length, data.today),
+            busy: s.deletingSession,
+            onConfirm: actions.confirmDeleteSession,
+            onCancel: actions.cancelDeleteSession,
+        })] : []),
     );
 }
 

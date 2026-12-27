@@ -205,6 +205,7 @@ function newClimbingDraft(location) {
         sessionId: null,
         sessionType: 'climbing',
         isNew: true,
+        startedHere: true,   // started from Home: keeps "Save Session" after its first save
         date: localToday(),
         location: location || null,
         rating: null,
@@ -213,11 +214,13 @@ function newClimbingDraft(location) {
         loading: false, loadError: null, notFound: false,
         dirty: false,
         saving: false,
+        confirmingSessionDelete: false,
+        deletingSession: false,
     };
 }
 
 function loadingDraft(sessionId) {
-    return { ...newClimbingDraft(null), sessionId, isNew: false, loading: true };
+    return { ...newClimbingDraft(null), sessionId, isNew: false, startedHere: false, loading: true };
 }
 
 /** Patches the session on screen, if there still is one. */
@@ -316,7 +319,28 @@ const climbingActions = {
     openClimb(climbId) {
         router.go('editClimb', { sessionId: state.get().climbing.sessionId, climbId });
     },
+    askDeleteSession: () => updateClimbing({ confirmingSessionDelete: true }),
+    cancelDeleteSession: () => updateClimbing({ confirmingSessionDelete: false }),
+    confirmDeleteSession: () => deleteSessionOnScreen(state.get().climbing, updateClimbing),
 };
+
+/**
+ * Delete Session (decided 2026-12-26): one delete on sessions; the database
+ * cascade removes its climbs or sets. Unsaved edits go with it.
+ */
+async function deleteSessionOnScreen(session, update) {
+    if (!session || session.deletingSession) return;
+    update({ deletingSession: true });
+    try {
+        await db.deleteSession(session.sessionId);
+        update({ deletingSession: false, confirmingSessionDelete: false, dirty: false });
+        showStatus('Session deleted');
+        leaveSession();
+    } catch (err) {
+        update({ deletingSession: false, confirmingSessionDelete: false });
+        handleDbError(err);
+    }
+}
 
 // ---- Training session ----
 // Works like the climbing session (decided 2026-12-26): tapping Start writes
@@ -332,6 +356,7 @@ function newTrainingDraft() {
         sessionId: null,
         sessionType: 'training',
         isNew: true,
+        startedHere: true,   // started from Home: keeps "Save Session" after its first save
         date: localToday(),
         savedDate: null,
         rating: null,
@@ -349,6 +374,8 @@ function newTrainingDraft() {
         dirty: false,
         saving: false,
         logging: false,
+        confirmingSessionDelete: false,
+        deletingSession: false,
     };
 }
 
@@ -357,6 +384,7 @@ function trainingFromSession(session) {
         ...newTrainingDraft(),
         sessionId: session.sessionId,
         isNew: false,
+        startedHere: false,
         date: session.date,
         savedDate: session.date,
         rating: session.rating,
@@ -649,6 +677,10 @@ const trainingActions = {
         showStatus(wasNew ? 'Session logged' : 'Session saved');
         leaveSession();
     },
+
+    askDeleteSession: () => updateTraining({ confirmingSessionDelete: true }),
+    cancelDeleteSession: () => updateTraining({ confirmingSessionDelete: false }),
+    confirmDeleteSession: () => deleteSessionOnScreen(state.get().training, updateTraining),
 };
 
 // ---- Add Climb and Edit Climb ----

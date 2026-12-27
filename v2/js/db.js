@@ -229,6 +229,12 @@ export async function updateClimb(climb) {
     return rowToClimb(data);
 }
 
+/** Deletes a session; the database cascade deletes its climbs or sets with it. */
+export async function deleteSession(sessionId) {
+    const { error } = await sb.from('sessions').delete().eq('session_id', sessionId);
+    if (error) fail(error, 'Couldn’t delete the session');
+}
+
 export async function deleteClimb(climbId) {
     const { error } = await sb.from('climbs').delete().eq('climb_id', climbId);
     if (error) fail(error, 'Couldn’t delete the climb');

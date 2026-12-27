@@ -1,6 +1,6 @@
 // A bottom sheet that confirms a delete (mockup D · Delete confirmation):
 // dimmed screen, title, what will be lost, a red confirm button and Cancel.
-// Used by Edit Climb (M3) and Delete Set (M4); deleting sessions reuses it (M5).
+// Used by Edit Climb, Delete Set and Delete Session.
 
 import { h } from '../dom.js';
 
