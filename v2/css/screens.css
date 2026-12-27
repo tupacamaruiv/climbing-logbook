@@ -32,7 +32,7 @@
 /* ---- Climbing session ---- */
 .session__where { display: flex; gap: 10px; }
 .session__location { flex-grow: 1; min-width: 0; }
-.session__date { width: 112px; flex-shrink: 0; justify-content: center; font-size: 15px; }
+.session__date { min-width: 112px; flex-shrink: 0; justify-content: center; font-size: 15px; }
 .session__notes { min-height: 236px; }
 .session__climbs { display: flex; flex-direction: column; gap: 10px; }
 .session__climbs-head { display: flex; justify-content: space-between; align-items: center; }

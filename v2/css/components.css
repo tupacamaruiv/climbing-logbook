@@ -351,7 +351,9 @@
 /* Column: label, big value, buttons under it (the next set's Reps and Weight). */
 .stepper--column { padding: 0; flex-direction: column; justify-content: flex-start; gap: 6px; }
 .stepper--column .stepper__label { font-size: 16px; color: var(--label); }
-.stepper--column .stepper__value { font-size: 48px; line-height: 1.1; }
+/* Fixed sizes (here and in compact) so a typed value and a plain one line up. Tall enough for
+   iOS Safari, which gives a text box at least the font's normal line height (about 63px at 48px). */
+.stepper--column .stepper__value { height: 68px; font-size: 48px; line-height: 66px; border-bottom: 2px solid transparent; }
 .stepper--column .stepper__controls { gap: 8px; }
 .stepper--column .stepper__btn { width: 64px; background: var(--page); }
 /* Compact: a row with smaller buttons, for editing a logged set in place. */
@@ -359,12 +361,13 @@
 .stepper--compact .stepper__label { font-size: 16px; color: var(--label); }
 .stepper--compact .stepper__controls { gap: 4px; }
 .stepper--compact .stepper__btn { width: 48px; height: 48px; }
-.stepper--compact .stepper__value { font-size: 26px; }
+.stepper--compact .stepper__value { width: 72px; height: 40px; font-size: 26px; line-height: 38px; border-bottom: 2px solid transparent; }
 /* A typed value (weight): looks like the number, with an underline to show it can be typed. */
 .stepper__input {
     width: 120px;
     min-width: 0;
     padding: 0;
+    margin: 0;
     border: 0;
     border-bottom: 2px solid #cbd5e1;
     border-radius: 0;
@@ -372,8 +375,8 @@
     color: var(--ink);
     font-family: var(--font-mono);
 }
-.stepper--compact .stepper__input { width: 72px; }
-.stepper__input:focus { outline: none; border-bottom-color: var(--ink); }
+.stepper .stepper__input { border-bottom-color: #cbd5e1; }
+.stepper .stepper__input:focus { outline: none; border-bottom-color: var(--ink); }
 
 /* ---- Logged set rows ---- */
 .set-row {
