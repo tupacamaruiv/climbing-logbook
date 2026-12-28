@@ -14,6 +14,7 @@
 
 import { h } from '../dom.js';
 import { topbar } from '../components/topbar.js';
+import { loadError } from '../components/load-error.js';
 import { sessionRow } from '../components/session-row.js';
 import { groupByMonth } from '../logic/months.js';
 
@@ -58,9 +59,7 @@ function content(data, actions) {
     const { list } = data;
     if (list.sessions === null) {
         if (list.error) {
-            return h('div', { class: 'load-error' },
-                h('p', { class: 'error-text' }, 'Couldn’t load sessions.'),
-                h('button', { type: 'button', class: 'btn btn--secondary', onClick: actions.retry }, 'Try Again'));
+            return loadError('Couldn’t load sessions.', actions.retry);
         }
         return h('p', { class: 'empty' }, 'Loading…');
     }

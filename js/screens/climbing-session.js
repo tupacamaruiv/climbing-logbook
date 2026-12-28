@@ -7,14 +7,17 @@
 //   today,       'YYYY-MM-DD'
 //   session,     state.climbing (see state.js)
 //   locations,   active location names, or null while loading
+//   locationsError,   string or null
 // }
 // actions: { back(), setLocation(name), setDate(iso), setRating(n | null),
 //            setNotes(text), addClimb(), openClimb(climbId), save(), retry(),
+//            retryLocations(),
 //            askDeleteSession(), cancelDeleteSession(), confirmDeleteSession() }
 
 import { h, icon } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { picker } from '../components/picker.js';
+import { loadError } from '../components/load-error.js';
 import { ratingRow } from '../components/rating-row.js';
 import { climbRow } from '../components/climb-row.js';
 import { confirmSheet } from '../components/confirm-sheet.js';
@@ -42,9 +45,11 @@ export function render(container, data, actions) {
         header,
         h('div', { class: 'screen__body screen__body--with-bar' },
             h('div', { class: 'session__where' },
-                locationPicker(s, data.locations, actions),
+                locationPicker(s, data, actions),
                 datePicker(s, data.today, actions),
             ),
+            data.locations === null && data.locationsError
+                && loadError('Couldn’t load locations.', actions.retryLocations),
             ratingRow({ value: s.rating, onSelect: actions.setRating }),
             h('div', { class: 'field' },
                 h('label', { class: 'field__label', for: 'session-notes' }, 'Session Notes'),
@@ -78,7 +83,7 @@ function loadingMessage(s, actions) {
         h('button', { type: 'button', class: 'link-btn', onClick: actions.retry }, 'Try again'));
 }
 
-function locationPicker(s, locations, actions) {
+function locationPicker(s, { locations, locationsError }, actions) {
     // Keep the session's own location in the list even if it's no longer active.
     const names = locations ? [...locations] : [];
     if (s.location && !names.includes(s.location)) names.unshift(s.location);
@@ -92,7 +97,7 @@ function locationPicker(s, locations, actions) {
     );
     return picker({
         control: select,
-        text: s.location || (locations === null ? 'Loading…' : 'Choose location'),
+        text: s.location || (locations === null && !locationsError ? 'Loading…' : 'Choose location'),
         placeholder: !s.location,
         extraClass: 'session__location',
     });

@@ -248,10 +248,77 @@ async function deletes() {
     await home();
 }
 
+// #65: every failed load on Home and in the pickers says so and can be tried again.
+async function retryLoads() {
+    const text = () => $('.screen__body').textContent;
+
+    // Home, with nothing loaded yet.
+    await home();
+    byText('button', 'Sign Out').click();
+    await until(onLogin);
+    await signInOffline();
+    check('#65 Home: says sessions and locations failed', /Couldn’t load sessions/.test(text()) && /Couldn’t load locations/.test(text()) && !/Loading/.test(text()), text());
+    reconnect();
+    tryAgain()?.click();
+    await until(() => $('.session-row') && !$('#home-location').disabled);
+    check('#65 Home: one Try Again loads both', !!$('.session-row') && !$('#home-location').disabled && !tryAgain(), text());
+
+    // Home again, when only refreshing Recent Sessions fails.
+    await open(climbing[8]);
+    window.__failNext = 'timeout';
+    await home();
+    check('#65 Home refresh: keeps the sessions and offers Try Again', !!$('.session-row') && !!tryAgain(), text());
+    tryAgain()?.click();
+    await until(() => !tryAgain());
+    await sleep(50);
+    check('#65 Home refresh: Try Again clears the error', !!$('.session-row') && !tryAgain(), text());
+
+    // The location picker of a climbing session.
+    await home();
+    await forgetLists(START_CLIMBING);
+    check('#65 climbing: says locations failed', /Couldn’t load locations/.test(text()) && !/Loading/.test(text()), text());
+    reconnect();
+    tryAgain()?.click();
+    await until(() => $('.session__location option[value="Test Wall"]'));
+    check('#65 climbing: Try Again fills the picker', !!$('.session__location option[value="Test Wall"]') && !tryAgain(), text());
+
+    // The exercise picker of a training session, keeping what was entered.
+    await home();
+    await forgetLists(START_TRAINING);
+    check('#65 training: says exercises failed', /Couldn’t load exercises/.test(text()) && !/Loading/.test(text()), text());
+    $$('.rating__btn')[4].click();
+    reconnect();
+    tryAgain()?.click();
+    await until(() => $('.training__add option[value="Squat"]'));
+    check('#65 training: Try Again fills Add Exercise', !!$('.training__add option[value="Squat"]') && !tryAgain(), text());
+    check('#65 training: the rating is kept', $('.rating__btn--on')?.textContent === '5');
+    await home();
+
+    /** Signs in, and the connection drops right after. */
+    async function signInOffline() {
+        $('#login-email').value = 'test@example.com';
+        $('#login-password').value = 'made-up';
+        $('button[type="submit"]').click();
+        window.__token = 'offline';
+        await until(() => !onLogin());
+        await sleep(150);
+    }
+    /** Signs out and in without a connection, then starts a session. */
+    async function forgetLists(start) {
+        byText('button', 'Sign Out').click();
+        await until(onLogin);
+        await signInOffline();
+        byText('button', start).click();
+        await until(() => saveBtn());
+        await sleep(100);
+    }
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await thisDeviceOnly();
     await failedRefresh();
     await startup();
     await deletes();
+    await retryLoads();
 });
