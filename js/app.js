@@ -179,6 +179,14 @@ async function loadSessionList({ refresh = false } = {}) {
     }
 }
 
+/** After a session's save or delete: reloads the list on screen, which may have loaded just before it. */
+function reloadShownList() {
+    const { user, route, sessionList } = state.get();
+    if (!user) return;
+    if (route.name === 'home') loadRecentSessions();
+    if (route.name === 'sessions') loadSessionList({ refresh: !!sessionList.sessions });
+}
+
 const sessionsActions = {
     back: () => router.go('home'),
     setFilter(filter) {
@@ -356,6 +364,13 @@ function writing(sessionId, write) {
     return write;
 }
 
+/** The same for a save or delete of the session itself, which also shows in the lists. */
+async function writingSession(sessionId, write) {
+    const result = await writing(sessionId, write);
+    reloadShownList();
+    return result;
+}
+
 /** Waits for a session's writes to finish. False when they're still running after WRITE_WAIT. */
 async function writesDone(sessionId) {
     const running = () => [...writes].filter(w => w.sessionId === sessionId).map(w => w.write);
@@ -425,7 +440,7 @@ async function saveClimbing() {
     }
     updateClimbing({ saving: true });
     try {
-        const saved = await writing(c.sessionId, c.isNew ? db.createSession(session) : db.updateSession(session));
+        const saved = await writingSession(c.sessionId, c.isNew ? db.createSession(session) : db.updateSession(session));
         // Anything changed while the save was running keeps the session dirty.
         patchDraft(c.key, { isNew: false, dirty: changedSince(c), saving: false });
         return saved.sessionId;
@@ -477,7 +492,7 @@ async function deleteSessionOnScreen(session) {
     if (!session || session.deletingSession) return;
     patchDraft(session.key, { deletingSession: true });
     try {
-        await writing(session.sessionId, db.deleteSession(session.sessionId));
+        await writingSession(session.sessionId, db.deleteSession(session.sessionId));
         patchDraft(session.key, { deletingSession: false, confirmingSessionDelete: false, dirty: false });
         showStatus('Session deleted');
         if (onSession(session.key)) leaveSession();
@@ -607,7 +622,7 @@ async function saveTraining() {
     }
     updateTraining({ saving: true });
     try {
-        const saved = await writing(t.sessionId, t.isNew ? db.createSession(session) : db.updateSession(session));
+        const saved = await writingSession(t.sessionId, t.isNew ? db.createSession(session) : db.updateSession(session));
         // Every set keeps its session's date, including one whose reply was lost, so it isn't in t.sets.
         if (!t.isNew && t.savedDate !== saved.date) {
             await writing(saved.sessionId, db.moveSessionSets(saved.sessionId, saved.date));
