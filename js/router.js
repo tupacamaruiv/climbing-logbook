@@ -51,6 +51,11 @@ export function go(name, params) {
     location.hash = href(name, params);
 }
 
+// Every entry of ours in the browser's history is marked, in history.state:
+//   index   its place among the others
+//   from    the address of the entry before it; null when that isn't ours
+let here = { index: 0, address: null };   // the entry on screen
+
 let emit = () => {};
 
 /**
@@ -63,9 +68,32 @@ export function replace(name, params) {
     emit();
 }
 
+/** Whether the entry before this one is that route. */
+export function cameFrom(name, params) {
+    return history.state?.from === href(name, params);
+}
+
+/**
+ * Leaves this screen for the one it was opened from: goes back if that's the
+ * entry before this one, or else puts it in this one's place. Either way, Back
+ * doesn't return to the screen that was left.
+ */
+export function leave(name, params) {
+    if (cameFrom(name, params)) history.back();
+    else replace(name, params);
+}
+
 /** Calls onChange(route) now and on every hash change. */
 export function start(onChange) {
-    emit = () => onChange(parse(location.hash));
+    emit = () => {
+        const route = parse(location.hash);
+        // An entry without a mark is new: from go(), or an address typed or pasted.
+        if (history.state?.index === undefined) {
+            history.replaceState({ index: here.address ? here.index + 1 : 0, from: here.address }, '');
+        }
+        here = { index: history.state.index, address: href(route.name, route.params) };
+        onChange(route);
+    };
     window.addEventListener('hashchange', emit);
     emit();
 }
