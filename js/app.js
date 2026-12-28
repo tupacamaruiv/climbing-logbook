@@ -213,6 +213,28 @@ function patchDraft(key, patch, opts) {
     state.set({ [slot]: { ...draft, ...patch } }, opts);
 }
 
+const EDITABLE = ['date', 'location', 'rating', 'notes'];
+
+/** Whether anything in the session was changed since `sent`, the draft a save started from. */
+function changedSince(sent) {
+    const now = openDraft(sent.key);
+    return !!now && EDITABLE.some(prop => now[prop] !== sent[prop]);
+}
+
+/**
+ * After Save Session: leaves, unless something was changed while it was
+ * saving. Then the session stays open, so the change can be saved too.
+ */
+function finishSave(sent, stillEditing = false) {
+    const done = sent.isNew ? 'Session logged' : 'Session saved';
+    const stay = onSession(sent.key) && (changedSince(sent) || stillEditing);
+    showStatus(stay ? `${done}, but not the changes you made while it was saving` : done);
+    if (!onSession(sent.key)) return;
+    if (!stay) leaveSession();
+    // The new session's address, like after its first Add Climb or Log Set.
+    else if (sent.isNew) router.replace('session', { sessionId: openDraft(sent.key).sessionId });
+}
+
 /** True while the draft with this key is open and on screen (not under a climb's form). */
 function onSession(key) {
     return !!openDraft(key) && ['session', 'newClimbing', 'newTraining'].includes(state.get().route.name);
@@ -301,9 +323,8 @@ async function saveClimbing() {
     updateClimbing({ saving: true });
     try {
         const saved = c.isNew ? await db.createSession(session) : await db.updateSession(session);
-        // Anything typed while the save was running keeps the session dirty.
-        const typedMeanwhile = openDraft(c.key)?.notes !== c.notes;
-        patchDraft(c.key, { sessionId: saved.sessionId, isNew: false, dirty: typedMeanwhile, saving: false });
+        // Anything changed while the save was running keeps the session dirty.
+        patchDraft(c.key, { sessionId: saved.sessionId, isNew: false, dirty: changedSince(c), saving: false });
         return saved.sessionId;
     } catch (err) {
         patchDraft(c.key, { saving: false });
@@ -325,10 +346,7 @@ const climbingActions = {
     retry: () => loadSession(state.get().climbing.sessionId),
     async save() {
         const c = state.get().climbing;
-        const wasNew = c.isNew;
-        if (!(await saveClimbing())) return;
-        showStatus(wasNew ? 'Session logged' : 'Session saved');
-        if (onSession(c.key)) leaveSession();
+        if (await saveClimbing()) finishSave(c);
     },
     async addClimb() {
         const c = state.get().climbing;
@@ -493,10 +511,9 @@ async function saveTraining() {
             const now = openDraft(t.key);
             if (now) patchDraft(t.key, { sets: now.sets.map(x => ({ ...x, date: saved.date })) }, { quiet: true });
         }
-        const typedMeanwhile = openDraft(t.key)?.notes !== t.notes;
         patchDraft(t.key, {
             sessionId: saved.sessionId, isNew: false, savedDate: saved.date,
-            dirty: typedMeanwhile, saving: false,
+            dirty: changedSince(t), saving: false,
         });
         return saved;
     } catch (err) {
@@ -699,10 +716,10 @@ const trainingActions = {
     async save() {
         const t = state.get().training;
         if (editChanged(t) && !confirm('Your changes to the open set aren’t saved. Save the session anyway?')) return;
-        const wasNew = t.isNew;
         if (!(await saveTraining())) return;
-        showStatus(wasNew ? 'Session logged' : 'Session saved');
-        if (onSession(t.key)) leaveSession();
+        // The question above covered the open set as it was then, not changes made since.
+        const now = openDraft(t.key);
+        finishSave(t, !!now && now.editing !== t.editing && editChanged(now));
     },
 
     askDeleteSession: () => updateTraining({ confirmingSessionDelete: true }),

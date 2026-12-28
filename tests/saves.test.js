@@ -247,8 +247,62 @@ async function leftTheScreen() {
     eq('#49 first Log Set then Home: the set is still logged', setsOf(s.session_id).map(x => [x.exercise, x.reps, x.weight, x.date]), [['Squat', 5, 225, s.date]]);
 }
 
+// #51: what changes while a session is saving isn't lost.
+async function changedMeanwhile() {
+    const edits = {
+        rating: () => rate(7),
+        date: () => change($('input[type="date"]'), '2026-11-11'),
+        location: () => change($('.session__location select'), 'Demo Crag'),
+        notes: () => type($('textarea'), 'typed while saving'),
+    };
+    const start = {
+        climbing: newClimbing,
+        training: () => newTraining('Squat'),
+    };
+    for (const kind of ['climbing', 'training']) {
+        for (const field of Object.keys(edits)) {
+            if (kind === 'training' && field === 'location') continue;
+            await start[kind]();
+            slowClick(saveBtn());
+            await sleep(20);
+            edits[field]();
+            await sleep(SLOW + 50);
+            const saved = db.sessions.at(-1);
+            check(`#51 ${kind}: ${field} changed during Save Session stays on the screen`, location.hash === `#/session/${saved.session_id}` && !!saveBtn(), location.hash);
+            check(`#51 ${kind}: ${field}: the message says so`, /changes/.test(lastStatus()), lastStatus());
+            saveBtn()?.click();
+            await until(() => byText('button', START_CLIMBING));
+            const want = { rating: 7, date: '2026-11-11', location: 'Demo Crag', notes: 'typed while saving' }[field];
+            check(`#51 ${kind}: ${field}: saving again stores it and leaves`, saved[field] === want && location.hash === '#/', JSON.stringify(saved));
+        }
+    }
+
+    // Log Set saves the session too.
+    await newTraining('Squat');
+    await setEntry(5, 225);
+    slowClick(logSetBtn());
+    await sleep(20);
+    rate(7);
+    await until(() => /set 1 logged/.test(lastStatus()));
+    asked = 0;
+    $('.topbar__back').click();
+    await until(() => byText('button', START_CLIMBING));
+    check('#51 a rating tapped during Log Set: Back asks first', asked === 1, asked);
+
+    // A set edit changed while the session saves.
+    const id = training[4];
+    await open(id);
+    $('.set-row').click();
+    slowClick(saveBtn());
+    await sleep(20);
+    $('.set-edit [aria-label="More reps"]').click();
+    await sleep(SLOW + 50);
+    check('#51 a set edited during Save Changes stays open', location.hash === `#/session/${id}` && !!$('.set-edit'), location.hash);
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
     await leftTheScreen();
+    await changedMeanwhile();
 });
