@@ -1,4 +1,4 @@
-"""Stamps v2's CSS and JS links in index.html so browsers never use an old copy.
+"""Stamps the app's CSS and JS links in index.html so browsers never use an old copy.
 
 GitHub Pages lets browsers keep files for 10 minutes. Each link gets '?v=' plus
 a short hash of the file, so a changed file has a new address and is fetched
@@ -15,7 +15,7 @@ import pathlib
 import re
 import sys
 
-APP = pathlib.Path(__file__).resolve().parent.parent / 'v2'
+APP = pathlib.Path(__file__).resolve().parent.parent
 INDEX = APP / 'index.html'
 ENTRY = 'js/app.js'   # loaded by the <script> tag, not imported
 
@@ -55,10 +55,10 @@ def main():
     if new == old:
         print('Stamps are up to date.')
     elif '--check' in sys.argv:
-        sys.exit('v2/index.html has out-of-date stamps. Run: python tools/stamp.py')
+        sys.exit('index.html has out-of-date stamps. Run: python tools/stamp.py')
     else:
         INDEX.write_bytes((new.replace('\n', '\r\n') if '\r\n' in raw else new).encode('utf-8'))
-        print('Updated the stamps in v2/index.html.')
+        print('Updated the stamps in index.html.')
 
 
 if __name__ == '__main__':

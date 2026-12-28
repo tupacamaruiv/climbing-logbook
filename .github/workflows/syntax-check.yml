@@ -1,18 +1,8 @@
-# Syntax-checks v1's inline <script> block in index.html, and every v2 ES
-# module under v2/js/, on every push/PR.
+# Syntax-checks every ES module under js/, on every push/PR.
 #
-# v1: the awk extraction preserves line numbers, so a node --check error at
-# "line N" is index.html line N.
-#
-# Known caveats (harmless today):
-# - A literal "</script>" inside v1's JS would truncate the extraction
-#   (it would also break the page itself).
-# - Introducing top-level `await` in v1 would require switching its check to
-#   an .mjs extraction (node --check parses as CommonJS by default).
-#
-# v2: each file is copied to .mjs so node parses it as an ES module. This
-# checks syntax only; imports are not resolved. The stamp check fails when a
-# CSS or JS file changed without running tools/stamp.py.
+# Each file is copied to .mjs so node parses it as an ES module. This checks
+# syntax only; imports are not resolved. The stamp check fails when a CSS or
+# JS file changed without running tools/stamp.py.
 name: syntax-check
 on: [push, pull_request]
 jobs:
@@ -20,14 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract inline script and syntax-check it
+      - name: Syntax-check modules
         run: |
-          awk '/<script>$/{inb=1; print ""; next} /<\/script>/{inb=0} {print inb ? $0 : ""}' index.html > /tmp/app.js
-          test "$(grep -c . /tmp/app.js)" -gt 100   # fail loudly if extraction came up empty
-          node --check /tmp/app.js
-      - name: Syntax-check v2 modules
-        run: |
-          files=$(find v2/js -name '*.js' | sort)
+          files=$(find js -name '*.js' | sort)
           test -n "$files"   # fail loudly if the folder moved
           status=0
           for f in $files; do
@@ -35,5 +20,5 @@ jobs:
             node --check /tmp/check.mjs || { echo "::error file=$f::syntax error in $f"; status=1; }
           done
           exit $status
-      - name: Check v2 file stamps
+      - name: Check file stamps
         run: python3 tools/stamp.py --check
