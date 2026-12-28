@@ -107,7 +107,29 @@ async function lateFailure() {
     eq('#64 a late answer doesn’t undo a change made since', rating(), other);
 }
 
+// #68: a damaged link opens Home.
+async function damagedLink() {
+    for (const hash of ['#/session/%E0', '#/session/%', '#/session/S1000/climb/%E0%A4']) {
+        const page = await frame({ hash });
+        await until(() => page.button('Start Climbing Session'), 1000);
+        check(`#68 ${hash} opens Home`, !!page.button('Start Climbing Session'), page.text());
+    }
+    const page = await frame({ hash: '#/session/%E0', query: '?token=none' });
+    await until(() => page.find('#login-email'), 1000);
+    check('#68 signed out: the login form', !!page.find('#login-email'), page.text());
+    $('iframe').remove();
+
+    // Followed while the app is open.
+    await home();
+    location.hash = `#/session/${climbing[0]}`;
+    await until(saveBtn);
+    location.hash = '#/session/%E0';
+    await until(() => byText('button', 'Start Climbing Session'), 1000);
+    check('#68 in the open app: goes Home', !!byText('button', 'Start Climbing Session'), text());
+}
+
 finish(async () => {
     await until(() => byText('button', 'Start Climbing Session'));
     await lateFailure();
+    await damagedLink();
 });

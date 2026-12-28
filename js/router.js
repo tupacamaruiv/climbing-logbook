@@ -22,7 +22,16 @@ const ROUTES = [
 
 export const HOME = { name: 'home', params: {} };
 
-/** '#/session/S123' -> { name: 'session', params: { sessionId: 'S123' } }. Unknown -> home. */
+/** decodeURIComponent, or null when the text is damaged (a stray %). */
+function decode(text) {
+    try {
+        return decodeURIComponent(text);
+    } catch {
+        return null;
+    }
+}
+
+/** '#/session/S123' -> { name: 'session', params: { sessionId: 'S123' } }. Unknown or damaged -> home. */
 export function parse(hash) {
     const parts = (hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
     for (const route of ROUTES) {
@@ -30,8 +39,9 @@ export function parse(hash) {
         const params = {};
         const matches = route.pattern.every((seg, i) => {
             if (seg.startsWith(':')) {
-                params[seg.slice(1)] = decodeURIComponent(parts[i]);
-                return true;
+                const value = decode(parts[i]);
+                params[seg.slice(1)] = value;
+                return value !== null;
             }
             return seg === parts[i];
         });
