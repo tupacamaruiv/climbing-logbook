@@ -1111,13 +1111,18 @@ router.start((route) => {
     if (isClimbForm(route) && prev.name === 'session') sessionScrollY = window.scrollY;
     if (route.name === 'session' && prev.name === 'sessions') listScrollY = window.scrollY;
 
+    // A new session that just got its address (router.replace) stays where it is on the page.
+    const { climbing, training } = state.get();
+    const justSaved = route.name === 'session' && ['newClimbing', 'newTraining'].includes(prev.name)
+        && (training || climbing)?.sessionId === route.params.sessionId;
+
     state.set({ route, ...enterPatch(route, prev) });
 
     const sameRoute = prev.name === route.name && prev.params.sessionId === route.params.sessionId
         && prev.params.climbId === route.params.climbId;
     if (isClimbForm(prev) && route.name === 'session') window.scrollTo(0, sessionScrollY);
     else if (prev.name === 'session' && route.name === 'sessions') window.scrollTo(0, listScrollY);
-    else if (!sameRoute && !(isClimbForm(prev) && isClimbForm(route))) window.scrollTo(0, 0);
+    else if (!sameRoute && !justSaved && !(isClimbForm(prev) && isClimbForm(route))) window.scrollTo(0, 0);
 
     if (state.get().user && !sameRoute) loadFor(route);
 });
