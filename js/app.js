@@ -12,6 +12,7 @@ import { startingEntry, stepReps, stepWeight, parseWeight, formatWeight } from '
 import { appendPage } from './logic/months.js';
 import { showStatus } from './components/status.js';
 import * as loginScreen from './screens/login.js';
+import * as connectScreen from './screens/connect.js';
 import * as homeScreen from './screens/home.js';
 import * as climbingScreen from './screens/climbing-session.js';
 import * as addClimbScreen from './screens/add-climb.js';
@@ -28,6 +29,11 @@ const LAST_LOCATION_KEY = 'lastLocation';
 function render(s) {
     if (!s.authReady) return;   // keep the "Loading…" from index.html until auth is known
 
+    if (!s.user && s.cantConnect) {
+        connectScreen.render(root, { busy: s.connecting }, { retry: reconnect });
+        return;
+    }
+
     if (!s.user) {
         loginScreen.render(root,
             { email: s.loginEmail, error: s.loginError, busy: s.signingIn },
@@ -43,6 +49,7 @@ function render(s) {
                 selectedLocation: s.selectedLocation,
                 recentSessions: s.recentSessions,
                 error: s.homeError,
+                locationsError: s.locationsError,
             }, homeActions);
             break;
         case 'sessions':
@@ -73,6 +80,7 @@ function renderClimbing(s) {
         today: localToday(),
         session: s.climbing,
         locations: s.locations,
+        locationsError: s.locationsError,
     }, climbingActions);
 }
 
@@ -81,6 +89,7 @@ function renderTraining(s) {
         today: localToday(),
         session: s.training,
         exercises: s.exercises,
+        exercisesError: s.exercisesError,
     }, trainingActions);
 }
 
@@ -103,6 +112,16 @@ async function signIn(email, password) {
     }
 }
 
+/** Try Again on the "Can't connect" screen. */
+async function reconnect() {
+    state.set({ connecting: true });
+    try {
+        onAuth(await db.getUser());
+    } finally {
+        state.set({ connecting: false });
+    }
+}
+
 // ---- Home ----
 
 const homeActions = {
@@ -114,6 +133,7 @@ const homeActions = {
     startTraining: () => router.go('newTraining'),
     openSession: (sessionId) => router.go('session', { sessionId }),
     viewAll: () => router.go('sessions'),
+    retry: () => loadHome(),
     async signOut() {
         try {
             await db.signOut();
@@ -344,6 +364,7 @@ const climbingActions = {
     setRating: (rating) => updateClimbing({ rating, dirty: true }),
     setNotes: (notes) => updateClimbing({ notes, dirty: true }, { quiet: true }),
     retry: () => loadSession(state.get().climbing.sessionId),
+    retryLocations: () => loadLocations(),
     async save() {
         const c = state.get().climbing;
         if (await saveClimbing()) finishSave(c);
@@ -564,6 +585,7 @@ const trainingActions = {
     setRating: (rating) => updateTraining({ rating, dirty: true }),
     setNotes: (notes) => updateTraining({ notes, dirty: true }, { quiet: true }),
     retry: () => loadSession(state.get().training?.sessionId ?? state.get().climbing.sessionId),
+    retryExercises: () => loadExercises(),
 
     addExercise(name) {
         const t = state.get().training;
@@ -892,38 +914,48 @@ const addClimbActions = {
 
 // ---- Data loading ----
 
+// Recent Sessions and the locations load apart, so one can fail without the other.
 async function loadHome() {
-    const s = state.get();
+    loadRecentSessions();
+    await loadLocations();
+    const { locations, selectedLocation } = state.get();
+    const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
+    if (!selectedLocation && locations?.includes(last)) state.set({ selectedLocation: last });
+}
+
+let recentRequest = 0;   // a newer request makes older answers stale
+
+async function loadRecentSessions() {
+    const token = ++recentRequest;
     state.set({ homeError: null });
     try {
-        const [locations, recentSessions] = await Promise.all([
-            s.locations === null ? db.getLocations() : Promise.resolve(s.locations),
-            db.getRecentSessions(5),
-        ]);
-        const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
-        const selected = s.selectedLocation || (locations.includes(last) ? last : '');
-        state.set({ locations, recentSessions, selectedLocation: selected });
+        const recentSessions = await db.getRecentSessions(5);
+        if (token === recentRequest) state.set({ recentSessions });
     } catch (err) {
         handleDbError(err);
-        state.set({ homeError: err.message });
+        if (token === recentRequest) state.set({ homeError: err.message });
     }
 }
 
 async function loadLocations() {
     if (state.get().locations !== null) return;
+    state.set({ locationsError: null });
     try {
         state.set({ locations: await db.getLocations() });
     } catch (err) {
         handleDbError(err);
+        state.set({ locationsError: err.message });
     }
 }
 
 async function loadExercises() {
     if (state.get().exercises !== null) return;
+    state.set({ exercisesError: null });
     try {
         state.set({ exercises: await db.getExercises() });
     } catch (err) {
         handleDbError(err);
+        state.set({ exercisesError: err.message });
     }
 }
 
@@ -1038,10 +1070,11 @@ router.start((route) => {
 
 state.subscribe(render);
 
-db.onAuthChange((user) => {
+function onAuth({ user, cantConnect }) {
     const s = state.get();
     const wasSignedIn = !!s.user;
-    state.set({ authReady: true, user });
+    if (cantConnect && wasSignedIn) return;   // connected in the meantime
+    state.set({ authReady: true, user, cantConnect });
     if (user && !wasSignedIn) {
         state.set({ loginError: null });
         loadFor(state.get().route);
@@ -1054,4 +1087,6 @@ db.onAuthChange((user) => {
         state.set({ locations: null, exercises: null, recentSessions: null, selectedLocation: '', homeError: null,
                     sessionList: null });
     }
-});
+}
+
+db.onAuthChange(onAuth);

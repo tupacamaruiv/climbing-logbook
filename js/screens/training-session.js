@@ -13,18 +13,21 @@
 //   today,       'YYYY-MM-DD'
 //   session,     state.training (see state.js)
 //   exercises,   active exercise names, or null while loading
+//   exercisesError,   string or null
 // }
 // actions: { back(), setDate(iso), setRating(n | null), setNotes(text),
 //            addExercise(name), changeExercise(from, to), removeExercise(name),
 //            openExercise(name), stepReps(target, delta), stepWeight(target, delta),
 //            typeWeight(target, text), logSet(), editSet(trainingId), doneEdit(),
 //            askDeleteSet(), cancelDeleteSet(), confirmDeleteSet(), save(), retry(),
+//            retryExercises(),
 //            askDeleteSession(), cancelDeleteSession(), confirmDeleteSession() }
 //   target is 'entry' (the next set) or 'edit' (the set being edited).
 
 import { h, icon } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { picker } from '../components/picker.js';
+import { loadError } from '../components/load-error.js';
 import { ratingRow } from '../components/rating-row.js';
 import { stepper } from '../components/stepper.js';
 import { confirmSheet } from '../components/confirm-sheet.js';
@@ -57,7 +60,9 @@ export function render(container, data, actions) {
             names.map(name => (name === s.open
                 ? openCard(name, s, data, actions)
                 : collapsedRow(name, s, actions))),
-            addExercisePicker(data.exercises, actions),
+            data.exercises === null && data.exercisesError
+                ? loadError('Couldn’t load exercises.', actions.retryExercises)
+                : addExercisePicker(data.exercises, actions),
             h('div', { class: 'training__end' },
                 ratingRow({ value: s.rating, onSelect: actions.setRating }),
                 h('div', { class: 'field' },

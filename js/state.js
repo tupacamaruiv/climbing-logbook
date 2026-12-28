@@ -8,6 +8,8 @@ const listeners = new Set();
 let state = {
     authReady: false,          // false until supabase-js reports the stored sign-in
     user: null,                // { id, email } or null
+    cantConnect: false,        // at startup: there's a stored sign-in, but no connection to renew it
+    connecting: false,         // trying that again
     route: { name: 'home', params: {} },
 
     // Login
@@ -19,7 +21,8 @@ let state = {
     locations: null,           // null = not loaded yet
     selectedLocation: '',
     recentSessions: null,      // null = not loaded yet
-    homeError: null,
+    homeError: null,           // Recent Sessions failed to load
+    locationsError: null,      // the locations failed to load
 
     // All Sessions (M5): { filter ('all' | 'climbing' | 'training'), sessions
     //   (newest first; null = first page not loaded), hasMore, loadingMore,
@@ -49,6 +52,7 @@ let state = {
     //   notFound, dirty, saving, logging }. null = none open.
     training: null,
     exercises: null,           // active exercise names; null = not loaded yet
+    exercisesError: null,
 };
 
 export function get() {
