@@ -2,6 +2,7 @@
 // Data comes from window.__seed ({ sessions, climbs, training, locations, exercises }).
 // Logs writes to window.__writes and every query to window.__queries.
 // window.__failNext = 'message' makes the next query fail; window.__delayNext = ms delays it.
+// window.__loseReplyNext = true makes the next query run but report a dropped connection.
 
 const KEYS = { sessions: 'session_id', climbs: 'climb_id', training: 'training_id', locations: 'name', exercises: 'name' };
 const db = {};
@@ -24,6 +25,8 @@ class Query {
     }
     select() { if (this.op !== 'select') this.returning = true; return this; }
     insert(row) { this.op = 'insert'; this.payload = row; return this; }
+    // Like PostgREST: only the columns sent change on a row that's already there.
+    upsert(row, { onConflict } = {}) { this.op = 'upsert'; this.payload = row; this.onConflict = onConflict; return this; }
     update(patch) { this.op = 'update'; this.payload = patch; return this; }
     delete() { this.op = 'delete'; return this; }
     eq(col, v) { this.filters.push(r => r[col] === v); this.desc = (this.desc || '') + ` ${col}=${v}`; return this; }
@@ -38,11 +41,15 @@ class Query {
     async run() {
         window.__queries.push({ table: this.table, op: this.op, filter: (this.desc || '').trim(), range: this.rng, limit: this.lim });
         const delay = window.__delayNext || 0; window.__delayNext = 0;
+        const message = window.__failNext; window.__failNext = null;
+        const loseReply = window.__loseReplyNext; window.__loseReplyNext = false;
         await new Promise(r => setTimeout(r, delay || 5));
-        if (window.__failNext) {
-            const message = window.__failNext; window.__failNext = null;
-            return { data: null, error: { message } };
-        }
+        if (message) return { data: null, error: { message } };
+        const reply = this.answer();
+        return loseReply ? { data: null, error: { message: 'TypeError: Failed to fetch', code: '' } } : reply;
+    }
+
+    answer() {
         const rows = db[this.table];
         const key = KEYS[this.table];
         const match = r => this.filters.every(f => f(r));
@@ -52,6 +59,13 @@ class Query {
             if (rows.some(r => r[key] === row[key])) return { data: null, error: { message: 'duplicate key', code: '23505' } };
             rows.push(row); out = [row];
             window.__writes.push({ table: this.table, op: 'insert', row: structuredClone(row) });
+        } else if (this.op === 'upsert') {
+            if (this.onConflict && this.onConflict !== key) return { data: null, error: { message: 'no unique constraint matching the ON CONFLICT specification', code: '42P10' } };
+            let row = rows.find(r => r[key] === this.payload[key]);
+            if (row) Object.assign(row, this.payload, { updated_at: new Date().toISOString() });
+            else { row = { created_at: new Date().toISOString(), updated_at: null, ...this.payload }; rows.push(row); }
+            out = [row];
+            window.__writes.push({ table: this.table, op: 'upsert', row: structuredClone(row) });
         } else if (this.op === 'update') {
             out = rows.filter(match);
             for (const r of out) Object.assign(r, this.payload);

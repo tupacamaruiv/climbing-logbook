@@ -194,6 +194,25 @@ function leaveSession() {
     else router.go('home');
 }
 
+// ---- Any open session ----
+// A save can finish after its session was closed and another one opened, so
+// every draft has a `key` that is its own from the moment it's created.
+// After an await, use these instead of whatever is on screen by then.
+
+/** The open draft with this key as it is now, or null if it's no longer open. */
+function openDraft(key) {
+    const { climbing, training } = state.get();
+    return [climbing, training].find(d => d?.key === key) || null;
+}
+
+/** Patches the draft with this key; does nothing if it's no longer open. */
+function patchDraft(key, patch, opts) {
+    const draft = openDraft(key);
+    if (!draft) return;
+    const slot = draft === state.get().training ? 'training' : 'climbing';
+    state.set({ [slot]: { ...draft, ...patch } }, opts);
+}
+
 // ---- Climbing session ----
 // Saving (decided 2026-12-26): nothing is written when Start is tapped. The
 // session is saved the first time Add Climb is tapped (a climb needs a saved
@@ -202,6 +221,7 @@ function leaveSession() {
 
 function newClimbingDraft(location) {
     return {
+        key: Symbol('session'),
         sessionId: null,
         sessionType: 'climbing',
         isNew: true,
@@ -277,11 +297,11 @@ async function saveClimbing() {
     try {
         const saved = c.isNew ? await db.createSession(session) : await db.updateSession(session);
         // Anything typed while the save was running keeps the session dirty.
-        const typedMeanwhile = state.get().climbing?.notes !== c.notes;
-        updateClimbing({ sessionId: saved.sessionId, isNew: false, dirty: typedMeanwhile, saving: false });
+        const typedMeanwhile = openDraft(c.key)?.notes !== c.notes;
+        patchDraft(c.key, { sessionId: saved.sessionId, isNew: false, dirty: typedMeanwhile, saving: false });
         return saved.sessionId;
     } catch (err) {
-        updateClimbing({ saving: false });
+        patchDraft(c.key, { saving: false });
         handleDbError(err);
         return null;
     }
@@ -321,23 +341,23 @@ const climbingActions = {
     },
     askDeleteSession: () => updateClimbing({ confirmingSessionDelete: true }),
     cancelDeleteSession: () => updateClimbing({ confirmingSessionDelete: false }),
-    confirmDeleteSession: () => deleteSessionOnScreen(state.get().climbing, updateClimbing),
+    confirmDeleteSession: () => deleteSessionOnScreen(state.get().climbing),
 };
 
 /**
  * Delete Session (decided 2026-12-26): one delete on sessions; the database
  * cascade removes its climbs or sets. Unsaved edits go with it.
  */
-async function deleteSessionOnScreen(session, update) {
+async function deleteSessionOnScreen(session) {
     if (!session || session.deletingSession) return;
-    update({ deletingSession: true });
+    patchDraft(session.key, { deletingSession: true });
     try {
         await db.deleteSession(session.sessionId);
-        update({ deletingSession: false, confirmingSessionDelete: false, dirty: false });
+        patchDraft(session.key, { deletingSession: false, confirmingSessionDelete: false, dirty: false });
         showStatus('Session deleted');
         leaveSession();
     } catch (err) {
-        update({ deletingSession: false, confirmingSessionDelete: false });
+        patchDraft(session.key, { deletingSession: false, confirmingSessionDelete: false });
         handleDbError(err);
     }
 }
@@ -353,6 +373,7 @@ async function deleteSessionOnScreen(session, update) {
 
 function newTrainingDraft() {
     return {
+        key: Symbol('session'),
         sessionId: null,
         sessionType: 'training',
         isNew: true,
@@ -464,17 +485,17 @@ async function saveTraining() {
         // Every set keeps its session's date.
         if (!t.isNew && t.sets.length && t.savedDate !== saved.date) {
             await db.moveSessionSets(saved.sessionId, saved.date);
-            const now = state.get().training;
-            if (now) updateTraining({ sets: now.sets.map(x => ({ ...x, date: saved.date })) }, { quiet: true });
+            const now = openDraft(t.key);
+            if (now) patchDraft(t.key, { sets: now.sets.map(x => ({ ...x, date: saved.date })) }, { quiet: true });
         }
-        const typedMeanwhile = state.get().training?.notes !== t.notes;
-        updateTraining({
+        const typedMeanwhile = openDraft(t.key)?.notes !== t.notes;
+        patchDraft(t.key, {
             sessionId: saved.sessionId, isNew: false, savedDate: saved.date,
             dirty: typedMeanwhile, saving: false,
         });
         return saved.sessionId;
     } catch (err) {
-        updateTraining({ saving: false });
+        patchDraft(t.key, { saving: false });
         handleDbError(err);
         return null;
     }
@@ -584,20 +605,20 @@ const trainingActions = {
             showStatus(invalid, 'error');
             return;
         }
-        updateTraining({ logging: true });
+        patchDraft(t.key, { logging: true });
         try {
             const saved = await db.addSet(set);
-            const after = state.get().training;
-            if (!after || after.sessionId !== sessionId) return;
+            const after = openDraft(t.key);
+            if (!after) return;
             const count = after.sets.filter(x => x.exercise === saved.exercise).length + 1;
-            updateTraining({
+            patchDraft(t.key, {
                 sets: [...after.sets, saved],
                 pending: after.pending.filter(p => p !== saved.exercise),
                 logging: false,
             });
             showStatus(`${saved.exercise}: set ${count} logged`);
         } catch (err) {
-            updateTraining({ logging: false });
+            patchDraft(t.key, { logging: false });
             handleDbError(err);
         }
     },
@@ -631,13 +652,13 @@ const trainingActions = {
         updateTraining({ editing: { ...e, saving: true } });
         try {
             const saved = await db.updateSet({ trainingId: e.trainingId, ...values });
-            const now = state.get().training;
+            const now = openDraft(t.key);
             if (!now) return;
             updateTraining({ sets: now.sets.map(x => (x.trainingId === saved.trainingId ? saved : x)) }, { quiet: true });
             showStatus('Set saved');
             finish();
         } catch (err) {
-            const now = state.get().training;
+            const now = openDraft(t.key);
             if (now?.editing) updateTraining({ editing: { ...now.editing, saving: false } });
             handleDbError(err);
         }
@@ -651,7 +672,7 @@ const trainingActions = {
         updateTraining({ deleting: true });
         try {
             await db.deleteSet(id);
-            const now = state.get().training;
+            const now = openDraft(t.key);
             if (!now) return;
             const gone = now.sets.find(x => x.trainingId === id);
             const sets = now.sets.filter(x => x.trainingId !== id);
@@ -664,7 +685,7 @@ const trainingActions = {
             });
             showStatus('Set deleted');
         } catch (err) {
-            updateTraining({ deleting: false, confirmingDelete: null });
+            patchDraft(t.key, { deleting: false, confirmingDelete: null });
             handleDbError(err);
         }
     },
@@ -680,7 +701,7 @@ const trainingActions = {
 
     askDeleteSession: () => updateTraining({ confirmingSessionDelete: true }),
     cancelDeleteSession: () => updateTraining({ confirmingSessionDelete: false }),
-    confirmDeleteSession: () => deleteSessionOnScreen(state.get().training, updateTraining),
+    confirmDeleteSession: () => deleteSessionOnScreen(state.get().training),
 };
 
 // ---- Add Climb and Edit Climb ----

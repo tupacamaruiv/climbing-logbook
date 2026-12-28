@@ -27,7 +27,7 @@ let state = {
     sessionList: null,
 
     // Climbing session screen (M3). The session on screen, saved or not:
-    // { sessionId, sessionType, isNew, date, location, rating, notes,
+    // { key (tells this draft from any other; never changes), sessionId, sessionType, isNew, date, location, rating, notes,
     //   climbs, loading, loadError, notFound, dirty, saving }. null = none open.
     climbing: null,
     // Add Climb / Edit Climb form: { sessionId, climbId (null = new), grade,
@@ -36,7 +36,7 @@ let state = {
     //   confirmingDelete, deleting, returnBack }.
     addClimb: null,
 
-    // Training session screen (M4). { sessionId, sessionType, isNew, date,
+    // Training session screen (M4). { key, sessionId, sessionType, isNew, date,
     //   savedDate, rating, notes, sets (oldest first), pending (exercises
     //   added but not logged), open (the exercise whose card is open),
     //   entry { reps, weight (text) } for the next set, entryTouched,
