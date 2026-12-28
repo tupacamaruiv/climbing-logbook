@@ -5,6 +5,10 @@ a short hash of the file, so a changed file has a new address and is fetched
 again. Modules import each other by plain path; the import map in index.html
 sends each path to its stamped address, so the modules themselves don't change.
 
+It also writes the modulepreload links under the import map: one for each of
+our modules and each supabase-js file, so the browser downloads them all at
+once instead of finding them one import at a time.
+
 Run after changing anything in css/ or js/, before committing:
     python tools/stamp.py            update index.html
     python tools/stamp.py --check    change nothing; fail if a stamp is out of date
@@ -32,7 +36,7 @@ def stamp(html):
     html = re.sub(r'(?<=<script type="module" src=")(js/[^"?]+)[^"]*',
                   lambda m: stamped(m[1]), html)
 
-    def fill_map(m):
+    def fill_map_and_links(m):
         data = json.loads(m[2])
         imports = {k: v for k, v in data['imports'].items() if not k.startswith('./js/')}
         for f in sorted((APP / 'js').rglob('*.js')):
@@ -41,9 +45,15 @@ def stamp(html):
                 imports['./' + path] = './' + stamped(path)
         data['imports'] = imports
         text = json.dumps(data, indent=4).replace('\n', '\n    ')
-        return f'{m[1]}\n    {text}\n    {m[3]}'
+        links = [f'<link rel="modulepreload" href="{url[2:]}">'
+                 for url in imports.values() if url.startswith('./js/')]
+        links += [f'<link rel="modulepreload" href="{url}" integrity="{digest}" crossorigin>'
+                  for url, digest in data['integrity'].items()]
+        return f'{m[1]}\n    {text}\n    {m[3]}' + ''.join('\n    ' + link for link in links)
 
-    html, n = re.subn(r'(<script type="importmap">)(.*?)(</script>)', fill_map, html, flags=re.S)
+    # The links must follow the map: some browsers ignore a map once a module has started loading.
+    html, n = re.subn(r'(<script type="importmap">)(.*?)(</script>)(?:\s*<link rel="modulepreload"[^>]*>)*',
+                      fill_map_and_links, html, flags=re.S)
     assert n == 1, 'index.html should have exactly one import map'
     return html
 

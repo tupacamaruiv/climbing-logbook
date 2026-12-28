@@ -43,9 +43,9 @@ def find_browser():
 
 
 def app_page(test):
-    """index.html with the fake database, no web fonts, and the test script (if test isn't None)."""
+    """index.html with the fake database, nothing from other sites, and the test script (if test isn't None)."""
     page = (APP / 'index.html').read_text(encoding='utf-8')
-    page = re.sub(r'<link [^>]*https://fonts[^>]*>', '', page)
+    page = re.sub(r'<link [^>]*https://[^>]*>', '', page)
     found = re.search(r'<script type="importmap">(.*?)</script>', page, re.S)
     imports = json.loads(found[1])['imports']
     imports['@supabase/supabase-js'] = './tests/fake-supabase.js'
@@ -64,6 +64,7 @@ def bare_page(test):
 def build(site, tests):
     for folder in ['css', 'js', 'tests']:
         shutil.copytree(APP / folder, site / folder, ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copy(APP / 'index.html', site)   # for tests that read the page as published
     (site / 'app.html').write_text(app_page(None), encoding='utf-8')   # for tests that open the app in a frame
     for test in tests:
         page = bare_page(test) if test in WITHOUT_APP else app_page(test)

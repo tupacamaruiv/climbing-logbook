@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1e293b">
     <title>My Logbook</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://albnsouvcxmchiqolggc.supabase.co" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -18,8 +20,9 @@
       an integrity hash; when bumping the version, re-hash all of them (see
       TECHNICAL.md, "v2: updating supabase-js").
 
-      The ?v= stamps on our own files are written by tools/stamp.py; run it
-      after changing anything in css/ or js/.
+      The ?v= stamps on our own files and the modulepreload links are written by
+      tools/stamp.py; run it after changing anything in css/ or js/, or the
+      supabase-js version.
     -->
     <script type="importmap">
     {
@@ -65,6 +68,41 @@
         }
     }
     </script>
+    <link rel="modulepreload" href="js/components/climb-row.js?v=26ddd3fa">
+    <link rel="modulepreload" href="js/components/confirm-sheet.js?v=2ce3cc81">
+    <link rel="modulepreload" href="js/components/load-error.js?v=43361266">
+    <link rel="modulepreload" href="js/components/picker.js?v=868922f3">
+    <link rel="modulepreload" href="js/components/rating-row.js?v=ce35ecd2">
+    <link rel="modulepreload" href="js/components/session-row.js?v=7447d612">
+    <link rel="modulepreload" href="js/components/status.js?v=74c55ee3">
+    <link rel="modulepreload" href="js/components/stepper.js?v=c0d4d77f">
+    <link rel="modulepreload" href="js/components/topbar.js?v=9d2443d7">
+    <link rel="modulepreload" href="js/db.js?v=9b6dee16">
+    <link rel="modulepreload" href="js/dom.js?v=3892f8b0">
+    <link rel="modulepreload" href="js/fields.js?v=4236560c">
+    <link rel="modulepreload" href="js/logic/format.js?v=f868de6b">
+    <link rel="modulepreload" href="js/logic/grades.js?v=d7b961ea">
+    <link rel="modulepreload" href="js/logic/months.js?v=d662fbca">
+    <link rel="modulepreload" href="js/logic/notes.js?v=cfc9df80">
+    <link rel="modulepreload" href="js/logic/steppers.js?v=04aec423">
+    <link rel="modulepreload" href="js/router.js?v=d6041ece">
+    <link rel="modulepreload" href="js/screens/add-climb.js?v=e9f3ef9f">
+    <link rel="modulepreload" href="js/screens/climbing-session.js?v=24be5d68">
+    <link rel="modulepreload" href="js/screens/connect.js?v=14a2fea8">
+    <link rel="modulepreload" href="js/screens/home.js?v=6c0971ca">
+    <link rel="modulepreload" href="js/screens/login.js?v=2b74b89d">
+    <link rel="modulepreload" href="js/screens/sessions.js?v=d2d8ddc7">
+    <link rel="modulepreload" href="js/screens/training-session.js?v=cab9f814">
+    <link rel="modulepreload" href="js/state.js?v=dadc924a">
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.2/+esm" integrity="sha384-Qro1GNjK7zv+LWj1RNbY6Li4gzxTsSqs18bwhLjFSaRy0QmADgGsMqWcpI6fO1Wx" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/auth-js@2.110.2/+esm" integrity="sha384-arD6NQwxFff244c0rLAOk+WAA8D0pscUImVKkXIcVRuaXZ2sJ8AOTwmpCg1eFgzW" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/functions-js@2.110.2/+esm" integrity="sha384-kscS86Bw8bt10dCUh2Vb9Hapxc/1GWqnv3d61vigQc/NHCrbPu9MHADJ7IT05rPk" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/postgrest-js@2.110.2/+esm" integrity="sha384-zTF9WsdxrUKS2ci8AkNDJH9kVebt3JCdm4nudC5DXBZbz46WslzmsxDjPF97pxkX" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/realtime-js@2.110.2/+esm" integrity="sha384-SItPFYvY7KNxrQzl97lVV/5WcFbgKa9kl5oEORWC4Jqed9pqGI/DXKILLrn9S5vy" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/storage-js@2.110.2/+esm" integrity="sha384-TO/+qMCSbMomlMjwJr0gCBaNkVGKi664hObEqmnBGX2haaTHKQpOKiAeH4stAA1s" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/tslib@2.8.1/+esm" integrity="sha384-h6LGRVOSu9CY/xEQJB1G5+jPu6lg1yjkw/R118v1hhfVJz3WirOo0kIEBfT7qFPm" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/phoenix@0.4.4/+esm" integrity="sha384-UkZRmVCd2hHmalcJBti1iJ9LhuRIWvTCl77BKb+VbPaTeqDQoJOjvF8K128qXG60" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/iceberg-js@0.8.1/+esm" integrity="sha384-GZPMFF0zcdBJH4ibZkdGTKbgU4w5RRWCwsNkVcuGzHkSb3/l51pqPmyIDahX7WoF" crossorigin>
     <script>
         // When app.js or a file it needs can't be downloaded, none of the app's code runs, so this is here.
         function loadFailed() {
