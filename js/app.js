@@ -569,12 +569,13 @@ function openFirstExercise() {
 /** Opens an exercise's card (collapsing the open one) and starts the next set's steppers. */
 function openExercise(name) {
     const t = state.get().training;
-    updateTraining({ open: name, editing: null, ...nextEntry({ ...t, open: name }, t.sets) });
+    updateTraining({ open: name, editing: null, ...nextEntry({ ...t, open: name, entryTouched: false }, t.sets) });
     if (t.last[name] === undefined) loadLast(name);
 }
 
-/** The next set's steppers for the open exercise, now that the session has these sets. */
+/** The next set's steppers for the open exercise, now that the session has these sets. Values the user entered stay. */
 function nextEntry(t, sets) {
+    if (t.entryTouched) return {};
     const last = t.last[t.open];
     return {
         entry: startingEntry(t.open, sets, last && last !== 'loading' ? last : null),
@@ -767,6 +768,8 @@ const trainingActions = {
                 pending: after.pending.filter(p => p !== saved.exercise),
                 setIds: { ...after.setIds, [exercise]: null },   // the next set is a new one
                 logging: false,
+                // These values are the last set now. Ones changed since Log Set was tapped are for the next.
+                ...(after.entry === t.entry ? { entryTouched: false } : {}),
             });
             showStatus(`${saved.exercise}: set ${count} logged`);
         } catch (err) {

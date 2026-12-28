@@ -219,9 +219,46 @@ async function deleteOnlySet() {
     eq('#70 with a set left: starts from that one', nextSet(), ['7', '210']);
 }
 
+// #71: values entered for the next set survive correcting or deleting another one.
+async function keepNextSet() {
+    await newTraining('Squat');
+    await logSet(5, 120);
+    await setEntry(6, 130);
+    $('.set-row').click();
+    await setEntry(4, 120, 'edit');
+    await done();
+    eq('#71 values entered survive an edit', nextSet(), ['6', '130']);
+    $('.set-row').click();
+    await done();
+    eq('#71 and an edit that changed nothing', nextSet(), ['6', '130']);
+
+    // Once logged they're the last set, not values for the next one.
+    await logSet();
+    $$('.set-row')[1].click();
+    await setEntry(8, 140, 'edit');
+    await done();
+    eq('#71 untouched steppers follow the last set', nextSet(), ['8', '140']);
+
+    await setEntry(9, 150);
+    await deleteFirstSet();
+    eq('#71 values entered survive a delete', nextSet(), ['9', '150']);
+
+    // Changed while the set before is still being logged.
+    window.__delayNext = 200;
+    clear();
+    logSetBtn().click();
+    await setEntry(10, 160);
+    await until(() => /logged/.test(lastStatus()));
+    $('.set-row').click();
+    await setEntry(3, 100, 'edit');
+    await done();
+    eq('#71 values entered while logging survive too', nextSet(), ['10', '160']);
+}
+
 finish(async () => {
     await failedMove();
     await addExerciseWhileEditing();
     await minusAfterTyping();
     await deleteOnlySet();
+    await keepNextSet();
 });

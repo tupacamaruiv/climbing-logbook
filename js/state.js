@@ -49,7 +49,7 @@ let state = {
     //   added but not logged), setIds { [exercise]: the ID of a set that
     //   hasn't been confirmed as logged, for trying again }, open (the
     //   exercise whose card is open), entry { reps, weight (text) } for the
-    //   next set, entryTouched,
+    //   next set, entryTouched (the user changed it),
     //   last { [exercise]: { reps, weight, date } | null | 'loading' },
     //   editing { key (this edit's own), trainingId, reps, weight, saving } | null,
     //   confirmingDelete (a set's ID) | null, deleting, loading, loadError,
