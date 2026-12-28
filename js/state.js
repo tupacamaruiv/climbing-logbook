@@ -30,7 +30,7 @@ let state = {
     // { key (tells this draft from any other; never changes), sessionId, sessionType, isNew, date, location, rating, notes,
     //   climbs, loading, loadError, notFound, dirty, saving }. null = none open.
     climbing: null,
-    // Add Climb / Edit Climb form: { sessionId, climbId (null = new), grade,
+    // Add Climb / Edit Climb form: { key, sessionId, climbId (null = new), grade,
     //   boulderName, sendStatus, attempts, isProject, performanceHighlight,
     //   notes, original, loading, loadError, notFound, saving,
     //   confirmingDelete, deleting, returnBack }.

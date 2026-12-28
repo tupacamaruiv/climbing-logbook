@@ -213,6 +213,11 @@ function patchDraft(key, patch, opts) {
     state.set({ [slot]: { ...draft, ...patch } }, opts);
 }
 
+/** True while the draft with this key is open and on screen (not under a climb's form). */
+function onSession(key) {
+    return !!openDraft(key) && ['session', 'newClimbing', 'newTraining'].includes(state.get().route.name);
+}
+
 // ---- Climbing session ----
 // Saving (decided 2026-12-26): nothing is written when Start is tapped. The
 // session is saved the first time Add Climb is tapped (a climb needs a saved
@@ -323,14 +328,14 @@ const climbingActions = {
         const wasNew = c.isNew;
         if (!(await saveClimbing())) return;
         showStatus(wasNew ? 'Session logged' : 'Session saved');
-        leaveSession();
+        if (onSession(c.key)) leaveSession();
     },
     async addClimb() {
         const c = state.get().climbing;
         let sessionId = c.sessionId;
         if (c.isNew || c.dirty) {
             sessionId = await saveClimbing();
-            if (!sessionId) return;
+            if (!sessionId || !onSession(c.key)) return;
             // #/climbing/new becomes #/session/<id>, so Back from Add Climb lands on the saved session.
             if (c.isNew) router.replace('session', { sessionId });
         }
@@ -355,7 +360,7 @@ async function deleteSessionOnScreen(session) {
         await db.deleteSession(session.sessionId);
         patchDraft(session.key, { deletingSession: false, confirmingSessionDelete: false, dirty: false });
         showStatus('Session deleted');
-        leaveSession();
+        if (onSession(session.key)) leaveSession();
     } catch (err) {
         patchDraft(session.key, { deletingSession: false, confirmingSessionDelete: false });
         handleDbError(err);
@@ -462,7 +467,7 @@ async function loadLast(name) {
     }
 }
 
-/** Saves the session on screen (insert when new, update otherwise). Returns its ID, or null on failure. */
+/** Saves the session on screen (insert when new, update otherwise). Returns it as saved, or null on failure. */
 async function saveTraining() {
     const t = state.get().training;
     if (!t || t.saving) return null;
@@ -493,7 +498,7 @@ async function saveTraining() {
             sessionId: saved.sessionId, isNew: false, savedDate: saved.date,
             dirty: typedMeanwhile, saving: false,
         });
-        return saved.sessionId;
+        return saved;
     } catch (err) {
         patchDraft(t.key, { saving: false });
         handleDbError(err);
@@ -581,18 +586,20 @@ const trainingActions = {
             showStatus(problem, 'error');
             return;
         }
-        let sessionId = t.sessionId;
+        // If the session is closed while this runs, the set is still logged: Log Set was tapped.
+        let { sessionId, savedDate: date } = t;
         if (t.isNew || t.dirty) {
-            sessionId = await saveTraining();
-            if (!sessionId) return;
+            const session = await saveTraining();
+            if (!session) return;
+            ({ sessionId, date } = session);
             // #/training/new becomes #/session/<id>, so a reload opens the saved session.
-            if (t.isNew) router.replace('session', { sessionId });
+            if (t.isNew && onSession(t.key)) router.replace('session', { sessionId });
         }
-        const now = state.get().training;
+        const now = openDraft(t.key) || t;
         const set = {
             trainingId: db.newId('T'),
             sessionId,
-            date: now.savedDate,
+            date,
             exercise: now.open,
             sets: 1,
             reps: values.reps,
@@ -608,8 +615,7 @@ const trainingActions = {
         patchDraft(t.key, { logging: true });
         try {
             const saved = await db.addSet(set);
-            const after = openDraft(t.key);
-            if (!after) return;
+            const after = openDraft(t.key) || t;
             const count = after.sets.filter(x => x.exercise === saved.exercise).length + 1;
             patchDraft(t.key, {
                 sets: [...after.sets, saved],
@@ -696,7 +702,7 @@ const trainingActions = {
         const wasNew = t.isNew;
         if (!(await saveTraining())) return;
         showStatus(wasNew ? 'Session logged' : 'Session saved');
-        leaveSession();
+        if (onSession(t.key)) leaveSession();
     },
 
     askDeleteSession: () => updateTraining({ confirmingSessionDelete: true }),
@@ -733,6 +739,7 @@ function climbValues(climb) {
 function climbForm(sessionId, climb, returnBack) {
     const values = climb ? climbValues(climb) : BLANK_CLIMB;
     return {
+        key: Symbol('climb'),   // this form's own, like a session draft's
         sessionId,
         climbId: climb ? climb.climbId : null,
         ...values,
@@ -746,6 +753,11 @@ function climbForm(sessionId, climb, returnBack) {
 function updateForm(patch, opts) {
     const f = state.get().addClimb;
     if (f) state.set({ addClimb: { ...f, ...patch } }, opts);
+}
+
+/** True while the form with this key is on screen. Closing it leaves it in the state, so the route counts too. */
+function onClimbForm(key) {
+    return state.get().addClimb?.key === key && ['addClimb', 'editClimb'].includes(state.get().route.name);
 }
 
 function formChanged(f) {
@@ -777,11 +789,14 @@ async function loadClimb(sessionId, climbId) {
     }
 }
 
-/** Replaces, adds or removes a climb in the session on screen, if it's that session. */
+/**
+ * Replaces, adds or removes a climb in the open session, if it's that session.
+ * Under a climb's form the session isn't showing, so there's nothing to re-render.
+ */
 function patchSessionClimbs(sessionId, change) {
     const c = state.get().climbing;
     if (c && c.sessionId === sessionId && !c.loading) {
-        updateClimbing({ climbs: change(c.climbs) }, { quiet: true });
+        updateClimbing({ climbs: change(c.climbs) }, { quiet: state.get().route.name !== 'session' });
     }
 }
 
@@ -826,9 +841,9 @@ const addClimbActions = {
                 patchSessionClimbs(saved.sessionId, list => [...list, saved]);
                 showStatus(`${saved.boulderName} logged`);
             }
-            leaveClimbForm();
+            if (onClimbForm(f.key)) leaveClimbForm();
         } catch (err) {
-            updateForm({ saving: false });
+            if (onClimbForm(f.key)) updateForm({ saving: false });
             handleDbError(err);
         }
     },
@@ -842,9 +857,9 @@ const addClimbActions = {
             await db.deleteClimb(f.climbId);
             patchSessionClimbs(f.sessionId, list => list.filter(c => c.climbId !== f.climbId));
             showStatus(`${f.original.boulderName} deleted`);
-            leaveClimbForm();
+            if (onClimbForm(f.key)) leaveClimbForm();
         } catch (err) {
-            updateForm({ deleting: false, confirmingDelete: false });
+            if (onClimbForm(f.key)) updateForm({ deleting: false, confirmingDelete: false });
             handleDbError(err);
         }
     },

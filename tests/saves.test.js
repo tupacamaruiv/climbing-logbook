@@ -133,7 +133,122 @@ async function otherSession() {
         JSON.stringify([row(idA), row(idB)]));
 }
 
+// #49 (and #48 for climbing): a save, log or delete that finishes after you left the screen doesn't navigate.
+async function leftTheScreen() {
+    // A new session's Add Climb, then B is opened: once loaded, and while still loading.
+    for (const loading of [false, true]) {
+        const what = loading ? 'a session still loading' : 'another session';
+        const b = climbing[loading ? 2 : 1];
+        await newClimbing();
+        const count = db.sessions.length;
+        slowClick(addClimbBtn());
+        await sleep(20);
+        if (loading) window.__delayNext = SLOW * 2;
+        location.hash = `#/session/${b}`;
+        await sleep(SLOW * 3);
+        check(`#49 first Add Climb, then ${what}: stays there`, location.hash === `#/session/${b}` && rating() === row(b).rating, `${location.hash} ${rating()}`);
+        const saved = db.sessions.at(-1);
+        check(`#48 (data) ${what}: the first session was saved`, db.sessions.length === count + 1 && saved.location === 'Test Wall');
+        const old = { ...saved };
+        if ($('.rating')) { rate(row(b).rating === 4 ? 5 : 4); saveBtn()?.click(); }
+        await sleep(50);
+        check(`#48 climbing, ${what}: it saves to its own row`, [4, 5].includes(row(b).rating) && JSON.stringify(saved) === JSON.stringify(old), JSON.stringify(saved));
+    }
+
+    // Save Changes from All Sessions, then Back.
+    for (const kind of ['climbing', 'training']) {
+        await home();
+        byText('button', 'View All Sessions').click();
+        await until(() => $('.sessions__filter'));
+        $(`.sessions__filter[data-filter="${kind}"]`).click();
+        await until(() => $$('.sessions__month .session-row').length);
+        $('.sessions__month .session-row').click();
+        await until(() => /#\/session\//.test(location.hash) && $('.rating'));
+        slowClick(saveBtn());
+        $('.topbar__back').click();
+        await until(() => location.hash === '#/sessions');
+        await sleep(SLOW + 50);
+        check(`#49 ${kind}: Save Changes then Back stays on All Sessions`, location.hash === '#/sessions', location.hash);
+        check(`#49 ${kind}: it still says the session was saved`, /Session saved/.test(lastStatus()), lastStatus());
+    }
+
+    // Save Changes, then a climb is opened.
+    await home();
+    await open(climbing[3]);
+    slowClick(saveBtn());
+    $('.climb-row').click();
+    await until(() => $('#climb-grade'));
+    const form = location.hash;
+    await sleep(SLOW + 50);
+    check('#49 Save Changes then a climb: the climb stays open', location.hash === form && !!$('#climb-grade'), location.hash);
+
+    // Log Climb, Save Changes and Delete Climb, with the form closed meanwhile.
+    for (const action of ['Log Climb', 'Save Changes', 'Delete Climb']) {
+        const id = climbing[4];
+        await home();
+        await open(id);
+        const shown = $$('.climb-row').length;
+        if (action === 'Log Climb') await openAddClimb();
+        else {
+            $('.climb-row').click();
+            await until(() => $('#climb-grade'));
+        }
+        if (action !== 'Delete Climb') {
+            fillClimb(`Slow ${action}`);
+            slowClick(saveBtn());
+        } else {
+            byText('button', 'Delete Climb').click();
+            slowClick(byText('.sheet button', 'Delete Climb'));
+        }
+        $('.topbar__close').click();
+        await until(() => location.hash === `#/session/${id}` && $('.climb-row'));
+        await sleep(SLOW + 50);
+        check(`#49 ${action} then Close: stays on the session`, location.hash === `#/session/${id}`, location.hash);
+        const want = shown + { 'Log Climb': 1, 'Save Changes': 0, 'Delete Climb': -1 }[action];
+        check(`#49 ${action} then Close: the list is up to date`, $$('.climb-row').length === want
+            && (action === 'Delete Climb' || $$('.climb-row__name').some(n => n.textContent === `Slow ${action}`)), $$('.climb-row').length);
+    }
+
+    // A failed log after another form is opened leaves that form alone.
+    await home();
+    await open(climbing[5]);
+    await openAddClimb();
+    fillClimb('Fails');
+    window.__failNext = 'no signal';
+    slowClick(saveBtn());
+    $('.topbar__close').click();
+    await until(() => addClimbBtn());
+    await openAddClimb();
+    fillClimb('Second');
+    slowClick(saveBtn(), SLOW * 2);
+    await until(() => /no signal/.test(lastStatus()));
+    check('#49 a failed climb leaves the next climb’s form logging', saveBtn().textContent === 'Logging…', saveBtn().textContent);
+    await sleep(SLOW * 2);
+
+    // Delete Session, then the phone's Back.
+    for (const id of [climbing[6], training[3]]) {
+        await home();
+        await open(id);
+        byText('button', 'Delete Session').click();
+        slowClick($('.sheet .btn--danger'));
+        await open(climbing[7]);
+        await sleep(SLOW + 50);
+        check('#49 Delete Session then another session: stays there', location.hash === `#/session/${climbing[7]}` && !row(id), location.hash);
+    }
+
+    // The first Log Set of a new session, then Home.
+    await newTraining('Squat');
+    await setEntry(5, 225);
+    slowClick(logSetBtn());
+    await home();
+    await sleep(SLOW + 50);
+    check('#49 first Log Set then Home: stays on Home', location.hash === '#/' && !!byText('button', START_CLIMBING), location.hash);
+    const s = db.sessions.at(-1);
+    eq('#49 first Log Set then Home: the set is still logged', setsOf(s.session_id).map(x => [x.exercise, x.reps, x.weight, x.date]), [['Squat', 5, 225, s.date]]);
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
+    await leftTheScreen();
 });
