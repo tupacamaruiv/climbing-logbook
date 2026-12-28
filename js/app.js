@@ -956,6 +956,7 @@ let climbRequest = 0;   // a newer request makes older answers stale
 
 async function loadClimb(sessionId, climbId) {
     const token = ++climbRequest;
+    updateForm({ loading: true, loadError: null });
     const { key } = state.get().addClimb;
     const stale = () => token !== climbRequest || !onClimbForm(key);   // as in loadSession
     try {
@@ -985,6 +986,10 @@ function patchSessionClimbs(sessionId, change) {
 }
 
 const addClimbActions = {
+    retry() {
+        const f = state.get().addClimb;
+        loadClimb(f.sessionId, f.climbId);
+    },
     close() {
         const { sessionId } = state.get().addClimb;
         if (mayLeave({ name: 'session', params: { sessionId } })) leaveClimbForm();
@@ -1144,7 +1149,7 @@ function enterPatch(route, prev) {
     }
 }
 
-/** What a route loads from the database once signed in. */
+/** What a route loads from the database once signed in; after signing in again, also what failed to load before. */
 function loadFor(route) {
     const s = state.get();
     switch (route.name) {
@@ -1167,10 +1172,10 @@ function loadFor(route) {
                 break;
             }
             loadLocations();
-            if (s.climbing?.loading) loadSession(route.params.sessionId);
+            if (s.climbing?.loading || s.climbing?.loadError) loadSession(route.params.sessionId);
             break;
         case 'editClimb':
-            if (s.addClimb?.loading) loadClimb(route.params.sessionId, route.params.climbId);
+            if (s.addClimb?.loading || s.addClimb?.loadError) loadClimb(route.params.sessionId, route.params.climbId);
             break;
     }
 }

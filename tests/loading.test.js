@@ -128,8 +128,42 @@ async function damagedLink() {
     check('#68 in the open app: goes Home', !!byText('button', 'Start Climbing Session'), text());
 }
 
+// #69: signing back in loads what the expired sign-in couldn't, and Edit Climb can be tried again.
+async function afterSigningIn() {
+    const climb = climbsOf(climbing[2])[0];
+    for (const [what, hash, shown] of [
+        ['session', `#/session/${climbing[2]}`, () => !!saveBtn() && rating() === row(climbing[2]).rating],
+        ['training session', `#/session/${training[2]}`, () => !!$('.training')],
+        ['Edit Climb', climbHash(climb), () => climbNameField() === climb.boulder_name],
+    ]) {
+        await home();
+        window.__failNext = 'JWT expired';
+        location.hash = hash;
+        await until(onLogin);
+        await sleep(50);
+        await signIn();
+        await until(shown, 1000);
+        check(`#69 ${what}: signing back in opens it`, shown() && !tryAgain(), text());
+    }
+
+    await home();
+    window.__failNext = 'offline';
+    location.hash = climbHash(climb);
+    await until(() => $('.error-text'));
+    check('#69 Edit Climb: a failed load offers Try Again', !!tryAgain(), text());
+    window.__failNext = 'still offline';
+    tryAgain()?.click();
+    await until(() => /still offline/.test($('.error-text')?.textContent), 1000);
+    check('#69 Edit Climb: failing again keeps Try Again', /still offline/.test(text()) && !!tryAgain(), text());
+    tryAgain()?.click();
+    await until(() => climbNameField(), 1000);
+    check('#69 Edit Climb: Try Again opens it', climbNameField() === climb.boulder_name, text());
+    await home();
+}
+
 finish(async () => {
     await until(() => byText('button', 'Start Climbing Session'));
     await lateFailure();
     await damagedLink();
+    await afterSigningIn();
 });

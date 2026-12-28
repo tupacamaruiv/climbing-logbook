@@ -5,13 +5,14 @@
 // Changes and Delete Climb (which asks first, in a bottom sheet).
 //
 // data:    { form: state.addClimb (see state.js) }
-// actions: { close(), set(patch), setText(patch), log(),
+// actions: { close(), retry(), set(patch), setText(patch), log(),
 //            askDelete(), cancelDelete(), confirmDelete() }
 //   set() re-renders (buttons, stepper, checkboxes); setText() doesn't (typing).
 
 import { h, icon } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { stepper } from '../components/stepper.js';
+import { loadError } from '../components/load-error.js';
 import { confirmSheet } from '../components/confirm-sheet.js';
 import { GRADES } from '../logic/grades.js';
 import { SEND_STATUSES } from '../fields.js';
@@ -24,9 +25,9 @@ export function render(container, data, actions) {
     const header = topbar({ title: editing ? 'Edit Climb' : 'Add Climb', onClose: actions.close });
 
     if (f.loading || f.notFound || f.loadError) {
-        const message = f.loading ? 'Loading…' : f.notFound ? 'This climb doesn’t exist any more.' : f.loadError;
-        container.replaceChildren(header,
-            h('div', { class: 'screen__body' }, h('p', { class: f.loadError ? 'error-text' : 'empty' }, message)));
+        container.replaceChildren(header, h('div', { class: 'screen__body' },
+            f.loadError ? loadError(f.loadError, actions.retry)
+                : h('p', { class: 'empty' }, f.loading ? 'Loading…' : 'This climb doesn’t exist any more.')));
         return;
     }
 
