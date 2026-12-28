@@ -300,9 +300,32 @@ async function changedMeanwhile() {
     check('#51 a set edited during Save Changes stays open', location.hash === `#/session/${id}` && !!$('.set-edit'), location.hash);
 }
 
+// #52: a set goes to the exercise that was open when Log Set was tapped.
+async function rightExercise() {
+    for (const existing of [false, true]) {
+        await newTraining('Squat', 'Bench Press');
+        if (existing) {
+            await setEntry(3, 100);
+            logSetBtn().click();
+            await until(() => /set 1 logged/.test(lastStatus()));
+            type($('textarea'), 'unsaved notes');
+        }
+        await setEntry(5, 225);
+        slowClick(logSetBtn());
+        await sleep(20);
+        exerciseRow('Bench Press').click();
+        await sleep(SLOW + 50);
+        const what = existing ? 'unsaved notes' : 'new session';
+        const sets = setsOf(db.sessions.at(-1).session_id);
+        check(`#52 ${what}: logged under Squat`, sets.length === (existing ? 2 : 1) && sets.at(-1).exercise === 'Squat' && sets.at(-1).weight === 225, JSON.stringify(sets));
+        check(`#52 ${what}: Bench Press stays open`, openName() === 'Bench Press', openName());
+    }
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
     await leftTheScreen();
     await changedMeanwhile();
+    await rightExercise();
 });

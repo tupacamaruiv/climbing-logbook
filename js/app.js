@@ -597,6 +597,7 @@ const trainingActions = {
     async logSet() {
         const t = state.get().training;
         if (t.logging || t.saving || !t.open) return;
+        const exercise = t.open;   // like the values, as it was when Log Set was tapped
         const values = setValues(t.entry);
         const problem = setProblem(values);
         if (problem) {
@@ -612,12 +613,11 @@ const trainingActions = {
             // #/training/new becomes #/session/<id>, so a reload opens the saved session.
             if (t.isNew && onSession(t.key)) router.replace('session', { sessionId });
         }
-        const now = openDraft(t.key) || t;
         const set = {
             trainingId: db.newId('T'),
             sessionId,
             date,
-            exercise: now.open,
+            exercise,
             sets: 1,
             reps: values.reps,
             weight: values.weight,
