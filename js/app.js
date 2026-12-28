@@ -10,6 +10,7 @@ import { localToday, climbName } from './logic/format.js';
 import { notesForEditing, notesForSaving } from './logic/notes.js';
 import { startingEntry, stepReps, stepWeight, parseWeight, formatWeight } from './logic/steppers.js';
 import { appendPage } from './logic/months.js';
+import { typingIn } from './dom.js';
 import { showStatus } from './components/status.js';
 import * as loginScreen from './screens/login.js';
 import * as connectScreen from './screens/connect.js';
@@ -1223,8 +1224,16 @@ state.subscribe(render);
 state.subscribe(watchClosing);
 document.addEventListener('input', watchClosing);   // typed text is stored without telling subscribers
 
+// Tapping anything else ends the typing, so the phone's keyboard closes. show()
+// keeps the text box, and iPhones don't move the focus to a tapped button.
+document.addEventListener('click', (e) => {
+    const box = typingIn();
+    if (box && !box.contains(e.target)) box.blur();
+}, true);
+
 function onAuth({ user, cantConnect }) {
     const s = state.get();
+    if (s.authReady && s.user?.id === user?.id && s.cantConnect === cantConnect) return;   // only the token changed
     const wasSignedIn = !!s.user;
     if (cantConnect && wasSignedIn) return;   // connected in the meantime
     state.set({ authReady: true, user, cantConnect });
