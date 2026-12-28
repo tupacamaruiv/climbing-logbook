@@ -5,7 +5,7 @@
 // sign-in has expired, so the caller can send the user back to the login screen.
 
 import { createClient } from '@supabase/supabase-js';
-import { SESSION_FIELDS, CLIMB_FIELDS, TRAINING_FIELDS, fromRow, toRow } from './fields.js';
+import { SESSION_FIELDS, CLIMB_FIELDS, TRAINING_FIELDS, columns, fromRow, toRow } from './fields.js';
 
 const SUPABASE_URL = 'https://albnsouvcxmchiqolggc.supabase.co';
 // The anon (public) key, same as v1. NEVER put the service_role key here: it bypasses RLS.
@@ -195,9 +195,9 @@ export async function getSessions({ type = 'all', offset = 0, limit = 50 } = {})
  */
 export async function getSession(sessionId) {
     const [session, climbs, sets] = await Promise.all([
-        run('Failed to load the session', sb.from('sessions').select('*').eq('session_id', sessionId).maybeSingle()),
-        run('Failed to load climbs', sb.from('climbs').select('*').eq('session_id', sessionId).order('created_at')),
-        run('Failed to load sets', sb.from('training').select('*').eq('session_id', sessionId).order('created_at')),
+        run('Failed to load the session', sb.from('sessions').select(columns(SESSION_FIELDS)).eq('session_id', sessionId).maybeSingle()),
+        run('Failed to load climbs', sb.from('climbs').select(columns(CLIMB_FIELDS)).eq('session_id', sessionId).order('created_at')),
+        run('Failed to load sets', sb.from('training').select(columns(TRAINING_FIELDS)).eq('session_id', sessionId).order('created_at')),
     ]);
     if (!session) return null;
     return {
@@ -235,7 +235,7 @@ export async function getLastSet(exercise, beforeDate) {
 
 /** One climb, or null if it doesn't exist. */
 export async function getClimb(climbId) {
-    const data = await run('Failed to load the climb', sb.from('climbs').select('*').eq('climb_id', climbId).maybeSingle());
+    const data = await run('Failed to load the climb', sb.from('climbs').select(columns(CLIMB_FIELDS)).eq('climb_id', climbId).maybeSingle());
     return data ? rowToClimb(data) : null;
 }
 
@@ -251,7 +251,7 @@ export async function getClimb(climbId) {
 export async function createSession(session) {
     const data = await run('Save failed', sb.from('sessions')
         .upsert(toRow(SESSION_FIELDS, session), { onConflict: 'session_id' })
-        .select()
+        .select(columns(SESSION_FIELDS))
         .single());
     return rowToSession(data);
 }
@@ -264,7 +264,7 @@ export async function updateSession(session) {
     const data = await run('Save failed', sb.from('sessions')
         .update({ ...row, updated_at: new Date().toISOString() })
         .eq('session_id', session.sessionId)
-        .select()
+        .select(columns(SESSION_FIELDS))
         .single());
     return rowToSession(data);
 }
@@ -273,7 +273,7 @@ export async function updateSession(session) {
 export async function addClimb(climb) {
     const data = await run('Couldn’t log the climb', sb.from('climbs')
         .upsert(toRow(CLIMB_FIELDS, climb), { onConflict: 'climb_id' })
-        .select()
+        .select(columns(CLIMB_FIELDS))
         .single());
     return rowToClimb(data);
 }
@@ -286,7 +286,7 @@ export async function updateClimb(climb) {
     const data = await run('Couldn’t save the climb', sb.from('climbs')
         .update({ ...row, updated_at: new Date().toISOString() })
         .eq('climb_id', climb.climbId)
-        .select()
+        .select(columns(CLIMB_FIELDS))
         .single());
     return rowToClimb(data);
 }
@@ -316,7 +316,7 @@ export async function deleteClimb(climbId) {
 export async function addSet(set) {
     const data = await run('Couldn’t log the set', sb.from('training')
         .upsert(toRow(TRAINING_FIELDS, set), { onConflict: 'training_id' })
-        .select()
+        .select(columns(TRAINING_FIELDS))
         .single());
     return rowToSet(data);
 }
@@ -326,7 +326,7 @@ export async function updateSet({ trainingId, reps, weight }) {
     const data = await run('Couldn’t save the set', sb.from('training')
         .update({ ...toRow(TRAINING_FIELDS, { reps, weight }), updated_at: new Date().toISOString() })
         .eq('training_id', trainingId)
-        .select()
+        .select(columns(TRAINING_FIELDS))
         .single());
     return rowToSet(data);
 }

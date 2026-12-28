@@ -428,6 +428,7 @@ async function loadSession(sessionId) {
             notes: notesForEditing(session.notes),
             isNew: false, loading: false, dirty: false, saving: false,
         });
+        loadLocations();
     } catch (err) {
         if (stale()) return;
         handleDbError(err);
@@ -1185,8 +1186,9 @@ function loadFor(route) {
                 loadExercises();
                 break;
             }
-            loadLocations();
+            // Whether it needs the locations or the exercises isn't known until it loads; loadSession gets them.
             if (s.climbing?.loading || s.climbing?.loadError) loadSession(route.params.sessionId);
+            else loadLocations();
             break;
         case 'editClimb':
             if (s.addClimb?.loading || s.addClimb?.loadError) loadClimb(route.params.sessionId, route.params.climbId);

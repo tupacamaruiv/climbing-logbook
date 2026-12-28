@@ -1,6 +1,6 @@
 // In-memory stand-in for @supabase/supabase-js, loaded through the import map.
 // Data comes from window.__seed ({ sessions, climbs, training, locations, exercises }).
-// Logs writes to window.__writes and every query to window.__queries.
+// Logs writes to window.__writes and every query to window.__queries, with the columns it asks for ('*' = all).
 // window.__failNext = 'message' makes the next query fail; window.__delayNext = ms delays it.
 // window.__holdNext = true makes the next query wait for window.__release(). Use it around history.back():
 // the test browser's clock can skip ahead during one, so a delay may already be over.
@@ -37,7 +37,7 @@ class Query {
         this.table = table; this.op = 'select'; this.filters = []; this.orders = [];
         this.lim = null; this.rng = null; this.one = null; this.payload = null; this.returning = false;
     }
-    select() { if (this.op !== 'select') this.returning = true; return this; }
+    select(columns = '*') { this.columns = columns; if (this.op !== 'select') this.returning = true; return this; }
     insert(row) { this.op = 'insert'; this.payload = row; return this; }
     // Like PostgREST: only the columns sent change on a row that's already there.
     upsert(row, { onConflict } = {}) { this.op = 'upsert'; this.payload = row; this.onConflict = onConflict; return this; }
@@ -54,7 +54,7 @@ class Query {
 
     async run() {
         const visitor = !(await auth.getSession()).data.session;
-        window.__queries.push({ visitor, table: this.table, op: this.op, filter: (this.desc || '').trim(), range: this.rng, limit: this.lim });
+        window.__queries.push({ visitor, table: this.table, op: this.op, columns: this.columns, filter: (this.desc || '').trim(), range: this.rng, limit: this.lim });
         const delay = window.__delayNext || 0; window.__delayNext = 0;
         const message = window.__failNext; window.__failNext = null;
         const loseReply = window.__loseReplyNext; window.__loseReplyNext = false;
@@ -113,6 +113,10 @@ class Query {
         }
         if (this.op !== 'select' && !this.returning && !this.one) return { data: null, error: null };
         out = structuredClone(out);
+        if (this.columns !== '*') {
+            const columns = this.columns.split(',').map(c => c.trim());
+            out = out.map(r => Object.fromEntries(columns.map(c => [c, r[c] ?? null])));
+        }
         if (this.one === 'single') {
             return out.length === 1 ? { data: out[0], error: null } : { data: null, error: { message: 'not one row' } };
         }
