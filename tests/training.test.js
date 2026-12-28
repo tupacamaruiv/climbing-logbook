@@ -202,8 +202,26 @@ async function minusAfterTyping() {
     await done();
 }
 
+// #70: after an exercise's only set is deleted, the next one starts from "Last:".
+async function deleteOnlySet() {
+    await newTraining('Squat');
+    const last = nextSet();
+    check('#70 (setup) starts from the "Last:" set', Number(last[0]) > 0 && Number(last[1]) > 0, last.join());
+    await logSet(9, 300);
+    await deleteFirstSet();
+    eq('#70 the steppers start from "Last:" again', nextSet(), last);
+    check('#70 its "Last:" line is shown', $('.training__last')?.textContent.includes(`${last[0]} @ ${last[1]} lb`), $('.training__last')?.textContent);
+
+    // With other sets left, it follows the last one of them.
+    await logSet(6, 200);
+    await logSet(7, 210);
+    await deleteFirstSet();
+    eq('#70 with a set left: starts from that one', nextSet(), ['7', '210']);
+}
+
 finish(async () => {
     await failedMove();
     await addExerciseWhileEditing();
     await minusAfterTyping();
+    await deleteOnlySet();
 });

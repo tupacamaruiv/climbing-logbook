@@ -569,14 +569,17 @@ function openFirstExercise() {
 /** Opens an exercise's card (collapsing the open one) and starts the next set's steppers. */
 function openExercise(name) {
     const t = state.get().training;
-    const last = t.last[name];
-    updateTraining({
-        open: name,
-        editing: null,
-        entry: startingEntry(name, t.sets, last && last !== 'loading' ? last : null),
+    updateTraining({ open: name, editing: null, ...nextEntry({ ...t, open: name }, t.sets) });
+    if (t.last[name] === undefined) loadLast(name);
+}
+
+/** The next set's steppers for the open exercise, now that the session has these sets. */
+function nextEntry(t, sets) {
+    const last = t.last[t.open];
+    return {
+        entry: startingEntry(t.open, sets, last && last !== 'loading' ? last : null),
         entryTouched: false,
-    });
-    if (last === undefined) loadLast(name);
+    };
 }
 
 /** Fetches the exercise's "Last:" set; fills the steppers if nothing was tapped meanwhile. */
@@ -787,7 +790,7 @@ const trainingActions = {
         const t = state.get().training;
         const e = t.editing;
         if (!e || e.saving) return;
-        const finished = (now, sets) => ({ editing: null, entry: startingEntry(now.open, sets, null), entryTouched: false });
+        const finished = (now, sets) => ({ editing: null, ...nextEntry(now, sets) });
         if (!editChanged(t)) return updateTraining(finished(t, t.sets));
         const values = setValues(e);
         const problem = setProblem(values);
@@ -838,7 +841,7 @@ const trainingActions = {
                 ? [...now.pending, gone.exercise] : now.pending;
             updateTraining({
                 sets, pending, editing: null, confirmingDelete: null, deleting: false,
-                entry: startingEntry(now.open, sets, null), entryTouched: false,
+                ...nextEntry(now, sets),
             });
             showStatus('Set deleted');
         } catch (err) {
