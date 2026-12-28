@@ -119,6 +119,8 @@
     max-width: calc(var(--max-width) - 2 * var(--pad-screen));
     pointer-events: none;
 }
+/* Above the bottom bar, on screens with one: its button, padding and border, then a 12px gap. */
+.app:has(.bottom-bar) ~ .status { bottom: calc(60px + 16px + max(24px, env(safe-area-inset-bottom)) + 1px + 12px); }
 .status__msg {
     padding: 14px 16px;
     border-radius: var(--radius-input);
