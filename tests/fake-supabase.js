@@ -131,7 +131,10 @@ function removeSession() {
     emit('SIGNED_OUT');
 }
 
-async function refresh() {
+let refreshing = null;   // calls made while a refresh runs share it
+const refresh = () => refreshing ||= tryRefresh().finally(() => { refreshing = null; });
+
+async function tryRefresh() {
     if (auth.lastRefreshFailure?.expiresAt > Date.now()) return auth.lastRefreshFailure.error;
     await new Promise(r => setTimeout(r, 20));
     if (window.__token === 'renewable') {

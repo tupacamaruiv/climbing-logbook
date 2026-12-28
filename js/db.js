@@ -36,6 +36,41 @@ function fail(error, what) {
     });
 }
 
+/**
+ * The stored sign-in, renewed first if it has expired: supabase-js's { data, error }.
+ * After a failed renewal supabase-js repeats that failure for a minute without
+ * trying again, so Try Again would keep failing after the connection is back.
+ * lastRefreshFailure is private to supabase-js: check it when updating the version.
+ */
+function getSignIn() {
+    if (navigator.onLine) sb.auth.lastRefreshFailure = null;
+    return sb.auth.getSession();
+}
+
+/**
+ * True when the sign-in couldn't be renewed but is still stored, so trying
+ * again can work: no connection, or another tab renewed it at the same moment.
+ */
+const canRenewLater = error => ['AuthRetryableFetchError', 'AuthRefreshDiscardedError'].includes(error?.name);
+
+/**
+ * Sends a query and returns its data; throws a DbError when it fails.
+ * Every query goes through here. When an expired sign-in can't be renewed,
+ * supabase-js sends the query anyway, as a visitor, and row-level security
+ * answers with no rows and no error: real data would look empty. So nothing is
+ * sent without a sign-in. (A query is only sent once it's awaited.)
+ */
+async function run(what, query) {
+    const signIn = await getSignIn();
+    if (canRenewLater(signIn.error)) {
+        throw new DbError(`${what}: Can’t connect. Check your signal and try again.`);
+    }
+    if (!signIn.data.session) throw new DbError(`${what}: Not signed in`, { auth: true });
+    const { data, error } = await query;
+    if (error) fail(error, what);
+    return data;
+}
+
 // ---- Row mapping (snake_case rows <-> camelCase objects, via fields.js) ----
 
 const rowToSession = r => fromRow(SESSION_FIELDS, r);
@@ -86,22 +121,20 @@ export async function signOut() {
 
 /** Active location names, A-Z. */
 export async function getLocations() {
-    const { data, error } = await sb.from('locations')
+    const data = await run('Failed to load locations', sb.from('locations')
         .select('name')
         .eq('active', true)
-        .order('name');
-    if (error) fail(error, 'Failed to load locations');
+        .order('name'));
     return data.map(r => r.name);
 }
 
 /** The most recent sessions of both types, newest first. */
 export async function getRecentSessions(limit = 5) {
-    const { data, error } = await sb.from('sessions')
+    const data = await run('Failed to load sessions', sb.from('sessions')
         .select('session_id, session_type, date, location, created_at')
         .order('date', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(limit);
-    if (error) fail(error, 'Failed to load sessions');
+        .limit(limit));
     return data.map(rowToSession);
 }
 
@@ -115,12 +148,11 @@ export async function getSessions({ type = 'all', offset = 0, limit = 50 } = {})
     let query = sb.from('sessions')
         .select('session_id, session_type, date, location, created_at');
     if (type !== 'all') query = query.eq('session_type', type);
-    const { data, error } = await query
+    const data = await run('Failed to load sessions', query
         .order('date', { ascending: false })
         .order('created_at', { ascending: false })
         .order('session_id', { ascending: false })
-        .range(offset, offset + limit);   // inclusive: limit + 1 rows
-    if (error) fail(error, 'Failed to load sessions');
+        .range(offset, offset + limit));   // inclusive: limit + 1 rows
     return {
         sessions: data.slice(0, limit).map(rowToSession),
         hasMore: data.length > limit,
@@ -134,28 +166,24 @@ export async function getSessions({ type = 'all', offset = 0, limit = 50 } = {})
  */
 export async function getSession(sessionId) {
     const [session, climbs, sets] = await Promise.all([
-        sb.from('sessions').select('*').eq('session_id', sessionId).maybeSingle(),
-        sb.from('climbs').select('*').eq('session_id', sessionId).order('created_at'),
-        sb.from('training').select('*').eq('session_id', sessionId).order('created_at'),
+        run('Failed to load the session', sb.from('sessions').select('*').eq('session_id', sessionId).maybeSingle()),
+        run('Failed to load climbs', sb.from('climbs').select('*').eq('session_id', sessionId).order('created_at')),
+        run('Failed to load sets', sb.from('training').select('*').eq('session_id', sessionId).order('created_at')),
     ]);
-    if (session.error) fail(session.error, 'Failed to load the session');
-    if (climbs.error) fail(climbs.error, 'Failed to load climbs');
-    if (sets.error) fail(sets.error, 'Failed to load sets');
-    if (!session.data) return null;
+    if (!session) return null;
     return {
-        ...rowToSession(session.data),
-        climbs: climbs.data.map(rowToClimb),
-        sets: sets.data.map(rowToSet),
+        ...rowToSession(session),
+        climbs: climbs.map(rowToClimb),
+        sets: sets.map(rowToSet),
     };
 }
 
 /** Active exercise names, A-Z. */
 export async function getExercises() {
-    const { data, error } = await sb.from('exercises')
+    const data = await run('Failed to load exercises', sb.from('exercises')
         .select('name')
         .eq('active', true)
-        .order('name');
-    if (error) fail(error, 'Failed to load exercises');
+        .order('name'));
     return data.map(r => r.name);
 }
 
@@ -166,21 +194,19 @@ export async function getExercises() {
  * (moveSessionSets keeps them in step).
  */
 export async function getLastSet(exercise, beforeDate) {
-    const { data, error } = await sb.from('training')
+    const data = await run('Failed to load the last set', sb.from('training')
         .select('reps, weight, date')
         .eq('exercise', exercise)
         .lt('date', beforeDate)
         .order('date', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(1);
-    if (error) fail(error, 'Failed to load the last set');
+        .limit(1));
     return data.length ? { reps: data[0].reps, weight: data[0].weight, date: data[0].date } : null;
 }
 
 /** One climb, or null if it doesn't exist. */
 export async function getClimb(climbId) {
-    const { data, error } = await sb.from('climbs').select('*').eq('climb_id', climbId).maybeSingle();
-    if (error) fail(error, 'Failed to load the climb');
+    const data = await run('Failed to load the climb', sb.from('climbs').select('*').eq('climb_id', climbId).maybeSingle());
     return data ? rowToClimb(data) : null;
 }
 
@@ -194,11 +220,10 @@ export async function getClimb(climbId) {
 
 /** Inserts a new session; returns it as saved. */
 export async function createSession(session) {
-    const { data, error } = await sb.from('sessions')
+    const data = await run('Save failed', sb.from('sessions')
         .upsert(toRow(SESSION_FIELDS, session), { onConflict: 'session_id' })
         .select()
-        .single();
-    if (error) fail(error, 'Save failed');
+        .single());
     return rowToSession(data);
 }
 
@@ -207,22 +232,20 @@ export async function updateSession(session) {
     const row = toRow(SESSION_FIELDS, session);
     delete row.session_id;
     delete row.session_type;
-    const { data, error } = await sb.from('sessions')
+    const data = await run('Save failed', sb.from('sessions')
         .update({ ...row, updated_at: new Date().toISOString() })
         .eq('session_id', session.sessionId)
         .select()
-        .single();
-    if (error) fail(error, 'Save failed');
+        .single());
     return rowToSession(data);
 }
 
 /** Inserts a climb; returns it as saved. */
 export async function addClimb(climb) {
-    const { data, error } = await sb.from('climbs')
+    const data = await run('Couldn’t log the climb', sb.from('climbs')
         .upsert(toRow(CLIMB_FIELDS, climb), { onConflict: 'climb_id' })
         .select()
-        .single();
-    if (error) fail(error, 'Couldn’t log the climb');
+        .single());
     return rowToClimb(data);
 }
 
@@ -231,50 +254,44 @@ export async function updateClimb(climb) {
     const row = toRow(CLIMB_FIELDS, climb);
     delete row.climb_id;
     delete row.session_id;
-    const { data, error } = await sb.from('climbs')
+    const data = await run('Couldn’t save the climb', sb.from('climbs')
         .update({ ...row, updated_at: new Date().toISOString() })
         .eq('climb_id', climb.climbId)
         .select()
-        .single();
-    if (error) fail(error, 'Couldn’t save the climb');
+        .single());
     return rowToClimb(data);
 }
 
 /** Deletes a session; the database cascade deletes its climbs or sets with it. */
 export async function deleteSession(sessionId) {
-    const { error } = await sb.from('sessions').delete().eq('session_id', sessionId);
-    if (error) fail(error, 'Couldn’t delete the session');
+    await run('Couldn’t delete the session', sb.from('sessions').delete().eq('session_id', sessionId));
 }
 
 export async function deleteClimb(climbId) {
-    const { error } = await sb.from('climbs').delete().eq('climb_id', climbId);
-    if (error) fail(error, 'Couldn’t delete the climb');
+    await run('Couldn’t delete the climb', sb.from('climbs').delete().eq('climb_id', climbId));
 }
 
 /** Inserts a set; returns it as saved. */
 export async function addSet(set) {
-    const { data, error } = await sb.from('training')
+    const data = await run('Couldn’t log the set', sb.from('training')
         .upsert(toRow(TRAINING_FIELDS, set), { onConflict: 'training_id' })
         .select()
-        .single();
-    if (error) fail(error, 'Couldn’t log the set');
+        .single());
     return rowToSet(data);
 }
 
 /** Saves a set's reps and weight; returns it as saved. Other columns keep what's stored. */
 export async function updateSet({ trainingId, reps, weight }) {
-    const { data, error } = await sb.from('training')
+    const data = await run('Couldn’t save the set', sb.from('training')
         .update({ ...toRow(TRAINING_FIELDS, { reps, weight }), updated_at: new Date().toISOString() })
         .eq('training_id', trainingId)
         .select()
-        .single();
-    if (error) fail(error, 'Couldn’t save the set');
+        .single());
     return rowToSet(data);
 }
 
 export async function deleteSet(trainingId) {
-    const { error } = await sb.from('training').delete().eq('training_id', trainingId);
-    if (error) fail(error, 'Couldn’t delete the set');
+    await run('Couldn’t delete the set', sb.from('training').delete().eq('training_id', trainingId));
 }
 
 /**
@@ -282,8 +299,7 @@ export async function deleteSet(trainingId) {
  * session's date (PART 2 of the migration relies on it).
  */
 export async function moveSessionSets(sessionId, date) {
-    const { error } = await sb.from('training')
+    await run('Couldn’t move the sets to the new date', sb.from('training')
         .update({ date, updated_at: new Date().toISOString() })
-        .eq('session_id', sessionId);
-    if (error) fail(error, 'Couldn’t move the sets to the new date');
+        .eq('session_id', sessionId));
 }
