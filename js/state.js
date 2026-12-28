@@ -27,21 +27,24 @@ let state = {
     sessionList: null,
 
     // Climbing session screen (M3). The session on screen, saved or not:
-    // { sessionId, sessionType, isNew, date, location, rating, notes,
-    //   climbs, loading, loadError, notFound, dirty, saving }. null = none open.
+    // { key (tells this draft from any other; never changes), sessionId,
+    //   sessionType, isNew, date, location, rating, notes, climbs, loading,
+    //   loadError, notFound, dirty, saving }. null = none open.
     climbing: null,
-    // Add Climb / Edit Climb form: { sessionId, climbId (null = new), grade,
-    //   boulderName, sendStatus, attempts, isProject, performanceHighlight,
-    //   notes, original, loading, loadError, notFound, saving,
-    //   confirmingDelete, deleting, returnBack }.
+    // Add Climb / Edit Climb form: { key, sessionId, climbId (null = new),
+    //   newClimbId (the ID a new climb gets), grade, boulderName, sendStatus,
+    //   attempts, isProject, performanceHighlight, notes, original, loading,
+    //   loadError, notFound, saving, confirmingDelete, deleting, returnBack }.
     addClimb: null,
 
-    // Training session screen (M4). { sessionId, sessionType, isNew, date,
+    // Training session screen (M4). { key, sessionId, sessionType, isNew, date,
     //   savedDate, rating, notes, sets (oldest first), pending (exercises
-    //   added but not logged), open (the exercise whose card is open),
-    //   entry { reps, weight (text) } for the next set, entryTouched,
+    //   added but not logged), setIds { [exercise]: the ID of a set that
+    //   hasn't been confirmed as logged, for trying again }, open (the
+    //   exercise whose card is open), entry { reps, weight (text) } for the
+    //   next set, entryTouched,
     //   last { [exercise]: { reps, weight, date } | null | 'loading' },
-    //   editing { trainingId, reps, weight, saving } | null,
+    //   editing { key (this edit's own), trainingId, reps, weight, saving } | null,
     //   confirmingDelete (a set's ID) | null, deleting, loading, loadError,
     //   notFound, dirty, saving, logging }. null = none open.
     training: null,

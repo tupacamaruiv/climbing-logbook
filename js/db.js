@@ -42,9 +42,15 @@ const rowToSession = r => fromRow(SESSION_FIELDS, r);
 const rowToClimb = r => fromRow(CLIMB_FIELDS, r);
 const rowToSet = r => fromRow(TRAINING_FIELDS, r);
 
-/** A new row ID in v1's style: 'S' + milliseconds for sessions, 'C' for climbs, 'T' for sets. */
+let lastId = 0;
+
+/**
+ * A new row ID in v1's style: 'S' + milliseconds for sessions, 'C' for climbs, 'T' for sets.
+ * Never the same twice, because inserting an ID again overwrites its row.
+ */
 export function newId(prefix) {
-    return prefix + Date.now();
+    lastId = Math.max(Date.now(), lastId + 1);
+    return prefix + lastId;
 }
 
 // ---- Auth ----
@@ -180,11 +186,15 @@ export async function getClimb(climbId) {
 // ---- Writes ----
 // Callers check the object with fields.validate() first, so they can show the
 // message; the database's own constraints are the backstop.
+//
+// New rows are upserted on their ID. When an insert reached the database but
+// its reply was lost, trying again with the same ID updates that row instead
+// of adding a second one. Callers keep the ID until they get a reply.
 
 /** Inserts a new session; returns it as saved. */
 export async function createSession(session) {
     const { data, error } = await sb.from('sessions')
-        .insert(toRow(SESSION_FIELDS, session))
+        .upsert(toRow(SESSION_FIELDS, session), { onConflict: 'session_id' })
         .select()
         .single();
     if (error) fail(error, 'Save failed');
@@ -208,7 +218,7 @@ export async function updateSession(session) {
 /** Inserts a climb; returns it as saved. */
 export async function addClimb(climb) {
     const { data, error } = await sb.from('climbs')
-        .insert(toRow(CLIMB_FIELDS, climb))
+        .upsert(toRow(CLIMB_FIELDS, climb), { onConflict: 'climb_id' })
         .select()
         .single();
     if (error) fail(error, 'Couldn’t log the climb');
@@ -243,7 +253,7 @@ export async function deleteClimb(climbId) {
 /** Inserts a set; returns it as saved. */
 export async function addSet(set) {
     const { data, error } = await sb.from('training')
-        .insert(toRow(TRAINING_FIELDS, set))
+        .upsert(toRow(TRAINING_FIELDS, set), { onConflict: 'training_id' })
         .select()
         .single();
     if (error) fail(error, 'Couldn’t log the set');
