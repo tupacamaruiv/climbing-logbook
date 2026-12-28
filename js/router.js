@@ -20,6 +20,8 @@ const ROUTES = [
     { name: 'editClimb',    pattern: ['session', ':sessionId', 'climb', ':climbId'] },
 ];
 
+export const HOME = { name: 'home', params: {} };
+
 /** '#/session/S123' -> { name: 'session', params: { sessionId: 'S123' } }. Unknown -> home. */
 export function parse(hash) {
     const parts = (hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -35,7 +37,7 @@ export function parse(hash) {
         });
         if (matches) return { name: route.name, params };
     }
-    return { name: 'home', params: {} };
+    return HOME;
 }
 
 /** Builds the hash for a route, e.g. href('session', { sessionId: 'S1' }) -> '#/session/S1'. */
@@ -47,11 +49,26 @@ export function href(name, params = {}) {
     return '#/' + parts.join('/');
 }
 
-export function go(name, params) {
-    location.hash = href(name, params);
-}
+// Every entry of ours in the browser's history is marked, in history.state:
+//   index   its place among the others
+//   from    the address of the entry before it; null when that isn't ours
+let here = { index: 0, from: null, address: null };   // the entry on screen
 
 let emit = () => {};
+
+// Set while a cancelled Back is being undone: { hash (where it had gone),
+// calls (what to do once it's undone) }. Until then the browser is on another
+// screen's entry, so nothing may change the address.
+let undoing = null;
+
+function whenSettled(call) {
+    if (undoing) undoing.calls.push(call);
+    else call();
+}
+
+export function go(name, params) {
+    whenSettled(() => { location.hash = href(name, params); });
+}
 
 /**
  * Swaps the current history entry for another route, without adding one, and
@@ -59,13 +76,73 @@ let emit = () => {};
  * becomes #/session/S123, so Back never returns to the unsaved form.
  */
 export function replace(name, params) {
-    history.replaceState(history.state, '', href(name, params));
-    emit();
+    whenSettled(() => {
+        history.replaceState(history.state, '', href(name, params));
+        emit();
+    });
 }
 
-/** Calls onChange(route) now and on every hash change. */
-export function start(onChange) {
-    emit = () => onChange(parse(location.hash));
-    window.addEventListener('hashchange', emit);
+/** Whether the entry before this one is that route. */
+export function cameFrom(name, params) {
+    return here.from === href(name, params);
+}
+
+/**
+ * Leaves this screen for the one it was opened from: goes back if that's the
+ * entry before this one, or else puts it in this one's place. Either way, Back
+ * doesn't return to the screen that was left.
+ */
+export function leave(name, params) {
+    if (cameFrom(name, params)) whenSettled(() => history.back());
+    else replace(name, params);
+}
+
+/**
+ * Calls onChange(route) now and on every hash change.
+ *
+ * The browser's own Back (a button or a swipe) can't be stopped, only undone.
+ * So before a hash change is reported, mayLeave(route) is asked; if it says no,
+ * this goes back to the entry on screen, and onChange never hears of it.
+ */
+export function start(onChange, mayLeave) {
+    history.scrollRestoration = 'manual';   // the app scrolls; the browser would even when the move is undone
+
+    emit = () => {
+        const route = parse(location.hash);
+        // An entry without a mark is new: from go(), or an address typed or pasted.
+        if (history.state?.index === undefined) {
+            history.replaceState({ index: here.address ? here.index + 1 : 0, from: here.address }, '');
+        }
+        here = { ...history.state, address: href(route.name, route.params) };
+        onChange(route);
+    };
+
+    function undo(index) {
+        undoing = { hash: location.hash, calls: undoing?.calls || [] };
+        history.go(here.index - index);
+    }
+
+    window.addEventListener('hashchange', () => {
+        const index = history.state?.index;
+        if (undoing) {
+            if (location.hash === undoing.hash) return;   // the same move, reported twice
+            if (index !== undefined && index !== here.index) {
+                undo(index);   // a second quick Back: undo that one too
+                return;
+            }
+            // An entry from before they were marked, so its place wasn't known: stay on this screen anyway.
+            const { address, ...mark } = here;
+            if (index === undefined) history.replaceState(mark, '', address);
+            const { calls } = undoing;
+            undoing = null;
+            calls.forEach(call => call());
+            return;
+        }
+        if (mayLeave(parse(location.hash))) {
+            emit();
+            return;
+        }
+        undo(index ?? here.index + 1);
+    });
     emit();
 }

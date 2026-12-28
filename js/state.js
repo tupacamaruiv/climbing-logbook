@@ -32,12 +32,14 @@ let state = {
     // Climbing session screen (M3). The session on screen, saved or not:
     // { key (tells this draft from any other; never changes), sessionId,
     //   sessionType, isNew, date, location, rating, notes, climbs, loading,
-    //   loadError, notFound, dirty, saving }. null = none open.
+    //   loadError, notFound, dirty, saving, leaving (being closed) }.
+    //   null = none open.
     climbing: null,
     // Add Climb / Edit Climb form: { key, sessionId, climbId (null = new),
     //   newClimbId (the ID a new climb gets), grade, boulderName, sendStatus,
     //   attempts, isProject, performanceHighlight, notes, original, loading,
-    //   loadError, notFound, saving, confirmingDelete, deleting, returnBack }.
+    //   loadError, notFound, saving, confirmingDelete, deleting,
+    //   leaving (being closed) }.
     addClimb: null,
 
     // Training session screen (M4). { key, sessionId, sessionType, isNew, date,
@@ -49,7 +51,7 @@ let state = {
     //   last { [exercise]: { reps, weight, date } | null | 'loading' },
     //   editing { key (this edit's own), trainingId, reps, weight, saving } | null,
     //   confirmingDelete (a set's ID) | null, deleting, loading, loadError,
-    //   notFound, dirty, saving, logging }. null = none open.
+    //   notFound, dirty, saving, logging, leaving }. null = none open.
     training: null,
     exercises: null,           // active exercise names; null = not loaded yet
     exercisesError: null,

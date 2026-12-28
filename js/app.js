@@ -205,13 +205,54 @@ const sessionsActions = {
     retry: () => loadSessionList(),
 };
 
-// A session opened from All Sessions goes back there (Back and Save);
-// one opened anywhere else goes to Home.
-let sessionFromList = false;
-
+/**
+ * Closes the session on screen. One opened from All Sessions goes back there
+ * (Back and Save); one opened anywhere else goes to Home.
+ */
 function leaveSession() {
-    if (sessionFromList) history.back();
-    else router.go('home');
+    const { climbing, training } = state.get();
+    const { key, leaving } = training || climbing;
+    if (leaving) return;   // a second tap, before the first one's Back has happened
+    patchDraft(key, { leaving: true }, { quiet: true });
+    router.leave(router.cameFrom('sessions') ? 'sessions' : 'home');
+}
+
+// ---- Unsaved changes ----
+// Leaving with unsaved changes asks first (decided 2026-12-26), whether by the
+// app's buttons, the browser's Back or a swipe.
+
+const isClimbForm = (route) => route.name === 'addClimb' || route.name === 'editClimb';
+
+/** What going to this route would lose, as a question, or null. No route = closing the page. */
+function lossQuestion(to) {
+    const { route, addClimb: f, climbing, training } = state.get();
+    const s = training || climbing;
+    const climb = isClimbForm(route) && !!f && !f.leaving && formChanged(f);
+    // A session stays open under its own climbs' forms.
+    const session = !!s && !s.leaving && (s.dirty || editChanged(s)) && to?.params.sessionId !== s.sessionId;
+    if (climb && session) return 'Leave without saving your changes to this climb and its session?';
+    if (session) return 'Leave without saving your changes to this session?';
+    if (climb) return f.climbId ? 'Leave without saving your changes to this climb?' : 'Discard this climb?';
+    return null;
+}
+
+/** False if leaving would lose something and the user chose to stay. */
+function mayLeave(to) {
+    const question = lossQuestion(to);
+    return !question || confirm(question);
+}
+
+// Closing or reloading the page. The browser words this question itself, and
+// iPhones may not ask. It listens only while something is unsaved, because
+// listening can stop a browser from keeping the page ready for Back.
+function warnBeforeClosing(e) {
+    e.preventDefault();
+    e.returnValue = '';   // for older browsers
+}
+
+function watchClosing() {
+    if (lossQuestion()) window.addEventListener('beforeunload', warnBeforeClosing);
+    else window.removeEventListener('beforeunload', warnBeforeClosing);
 }
 
 // ---- Any open session ----
@@ -255,9 +296,10 @@ function finishSave(sent, stillEditing = false) {
     else if (sent.isNew) router.replace('session', { sessionId: openDraft(sent.key).sessionId });
 }
 
-/** True while the draft with this key is open and on screen (not under a climb's form). */
+/** True while the draft with this key is open and on screen (not under a climb's form, or being left). */
 function onSession(key) {
-    return !!openDraft(key) && ['session', 'newClimbing', 'newTraining'].includes(state.get().route.name);
+    const draft = openDraft(key);
+    return !!draft && !draft.leaving && ['session', 'newClimbing', 'newTraining'].includes(state.get().route.name);
 }
 
 // ---- Climbing session ----
@@ -321,6 +363,10 @@ async function writesDone(sessionId) {
     }
     return !running().length;
 }
+
+// Climb forms and set edits being saved, by climb or set ID. Opening one again
+// before its save finishes picks up here, not from the values it had before.
+const savingEdits = new Map();
 
 async function loadSession(sessionId) {
     updateClimbing({ loading: true, loadError: null });
@@ -388,9 +434,7 @@ async function saveClimbing() {
 
 const climbingActions = {
     back() {
-        const c = state.get().climbing;
-        if (c?.dirty && !confirm('Leave without saving your changes to this session?')) return;
-        leaveSession();
+        if (mayLeave(router.HOME)) leaveSession();
     },
     setLocation: (location) => updateClimbing({ location, dirty: true }),
     setDate: (date) => updateClimbing({ date, dirty: true }),
@@ -604,9 +648,7 @@ function setProblem(values) {
 
 const trainingActions = {
     back() {
-        const t = state.get().training;
-        if ((t?.dirty || (t && editChanged(t))) && !confirm('Leave without saving your changes to this session?')) return;
-        leaveSession();
+        if (mayLeave(router.HOME)) leaveSession();
     },
     setDate(date) {
         const t = state.get().training;
@@ -712,7 +754,7 @@ const trainingActions = {
         if (!set) return;
         updateTraining({
             open: set.exercise,
-            editing: { key: Symbol('edit'), trainingId, reps: set.reps ?? null, weight: formatWeight(set.weight), saving: false },
+            editing: savingEdits.get(trainingId) || { key: Symbol('edit'), trainingId, reps: set.reps ?? null, weight: formatWeight(set.weight), saving: false },
         });
     },
     async doneEdit() {
@@ -727,14 +769,16 @@ const trainingActions = {
             showStatus(problem, 'error');
             return;
         }
-        updateTraining({ editing: { ...e, saving: true } });
+        const sending = { ...e, saving: true };
+        savingEdits.set(e.trainingId, sending);
+        updateTraining({ editing: sending });
         try {
             const saved = await writing(t.sessionId, db.updateSet({ trainingId: e.trainingId, ...values }));
             const now = openDraft(t.key);
             showStatus('Set saved');
             if (!now) return;
             const sets = now.sets.map(x => (x.trainingId === saved.trainingId ? saved : x));
-            // By now this edit may be closed, with another exercise or edit open: leave that alone.
+            // By now this edit may be closed, with another exercise or set open: leave that alone.
             // If its values were changed while it was saving, it stays open with them.
             const mine = now.editing?.key === e.key;
             const changed = mine && (now.editing.reps !== e.reps || now.editing.weight !== e.weight);
@@ -746,6 +790,8 @@ const trainingActions = {
             const now = openDraft(t.key);
             if (now?.editing?.key === e.key) patchDraft(t.key, { editing: { ...now.editing, saving: false } });
             handleDbError(err);
+        } finally {
+            savingEdits.delete(e.trainingId);
         }
     },
     askDeleteSet: () => updateTraining({ confirmingDelete: state.get().training.editing?.trainingId || null }),
@@ -813,9 +859,8 @@ function climbValues(climb) {
 
 /**
  * climb: the saved climb to edit, or null for a new one.
- * returnBack: true when opened from the session, so leaving is history.back().
  */
-function climbForm(sessionId, climb, returnBack) {
+function climbForm(sessionId, climb) {
     const values = climb ? climbValues(climb) : BLANK_CLIMB;
     return {
         key: Symbol('climb'),   // this form's own, like a session draft's
@@ -826,7 +871,6 @@ function climbForm(sessionId, climb, returnBack) {
         original: { ...values },   // to tell whether anything changed
         loading: false, loadError: null, notFound: false,
         saving: false, confirmingDelete: false, deleting: false,
-        returnBack,
     };
 }
 
@@ -837,7 +881,8 @@ function updateForm(patch, opts) {
 
 /** True while the form with this key is on screen. Closing it leaves it in the state, so the route counts too. */
 function onClimbForm(key) {
-    return state.get().addClimb?.key === key && ['addClimb', 'editClimb'].includes(state.get().route.name);
+    const f = state.get().addClimb;
+    return f?.key === key && !f.leaving && isClimbForm(state.get().route);
 }
 
 function formChanged(f) {
@@ -864,9 +909,10 @@ function finishClimb(sent, saved) {
 }
 
 function leaveClimbForm() {
-    const f = state.get().addClimb;
-    if (f.returnBack) history.back();
-    else router.replace('session', { sessionId: f.sessionId });
+    const { leaving, sessionId } = state.get().addClimb;
+    if (leaving) return;   // as in leaveSession
+    updateForm({ leaving: true }, { quiet: true });
+    router.leave('session', { sessionId });
 }
 
 async function loadClimb(sessionId, climbId) {
@@ -878,7 +924,7 @@ async function loadClimb(sessionId, climbId) {
             updateForm({ loading: false, notFound: true });
             return;
         }
-        state.set({ addClimb: climbForm(sessionId, climb, f.returnBack) });
+        state.set({ addClimb: climbForm(sessionId, climb) });
     } catch (err) {
         handleDbError(err);
         updateForm({ loading: false, loadError: err.message });
@@ -898,11 +944,8 @@ function patchSessionClimbs(sessionId, change) {
 
 const addClimbActions = {
     close() {
-        const f = state.get().addClimb;
-        if (f.loading || f.notFound || f.loadError) return leaveClimbForm();
-        const question = f.climbId ? 'Leave without saving your changes to this climb?' : 'Discard this climb?';
-        if (formChanged(f) && !confirm(question)) return;
-        leaveClimbForm();
+        const { sessionId } = state.get().addClimb;
+        if (mayLeave({ name: 'session', params: { sessionId } })) leaveClimbForm();
     },
     set: (patch) => updateForm(patch),
     setText: (patch) => updateForm(patch, { quiet: true }),
@@ -927,6 +970,7 @@ const addClimbActions = {
             return;
         }
         updateForm({ saving: true });
+        if (editing) savingEdits.set(f.climbId, state.get().addClimb);
         try {
             const saved = await writing(f.sessionId, editing ? db.updateClimb(climb) : db.addClimb(climb));
             patchSessionClimbs(saved.sessionId, list => (editing
@@ -935,6 +979,8 @@ const addClimbActions = {
         } catch (err) {
             if (onClimbForm(f.key)) updateForm({ saving: false });
             handleDbError(err);
+        } finally {
+            savingEdits.delete(f.climbId);
         }
     },
     askDelete: () => updateForm({ confirmingDelete: true }),
@@ -1030,7 +1076,7 @@ function enterPatch(route, prev) {
             return { training: newTrainingDraft(), climbing: null };
         case 'newClimbing': {
             const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
-            return { climbing: newClimbingDraft(s.selectedLocation || last) };
+            return { climbing: newClimbingDraft(s.selectedLocation || last), training: null };
         }
         case 'session':
             // Coming back from Add Climb keeps the session as it is on screen, unsaved edits included.
@@ -1039,16 +1085,17 @@ function enterPatch(route, prev) {
             return { climbing: loadingDraft(id), training: null };
         case 'addClimb':
         case 'editClimb': {
-            const fromSession = prev.name === 'session' && prev.params.sessionId === id;
-            if (route.name === 'addClimb') return { addClimb: climbForm(id, null, fromSession) };
+            if (route.name === 'addClimb') return { addClimb: climbForm(id, null) };
             // Edit: start from the climb on screen, or load it (a reload or a pasted link).
             const climbId = route.params.climbId;
             // A new climb that was just logged, with its form still open (finishClimb).
             if (prev.name === 'addClimb' && s.addClimb?.climbId === climbId) return {};
+            const saving = savingEdits.get(climbId);
+            if (saving?.sessionId === id) return { addClimb: saving };
             const climb = s.climbing?.sessionId === id && !s.climbing.loading
                 ? s.climbing.climbs.find(c => c.climbId === climbId) : null;
-            if (climb) return { addClimb: climbForm(id, climb, fromSession) };
-            return { addClimb: { ...climbForm(id, null, fromSession), climbId, loading: true } };
+            if (climb) return { addClimb: climbForm(id, climb) };
+            return { addClimb: { ...climbForm(id, null), climbId, loading: true } };
         }
         default:
             return {};
@@ -1091,14 +1138,13 @@ let listScrollY = 0;
 
 router.start((route) => {
     const prev = state.get().route;
-    const isClimbForm = (r) => r.name === 'addClimb' || r.name === 'editClimb';
     if (isClimbForm(route) && prev.name === 'session') sessionScrollY = window.scrollY;
-    if (route.name === 'session' && prev.name === 'sessions') {
-        listScrollY = window.scrollY;
-        sessionFromList = true;
-    } else if (route.name !== 'session' && !isClimbForm(route)) {
-        sessionFromList = false;
-    }
+    if (route.name === 'session' && prev.name === 'sessions') listScrollY = window.scrollY;
+
+    // A new session that just got its address (router.replace) stays where it is on the page.
+    const { climbing, training } = state.get();
+    const justSaved = route.name === 'session' && ['newClimbing', 'newTraining'].includes(prev.name)
+        && (training || climbing)?.sessionId === route.params.sessionId;
 
     state.set({ route, ...enterPatch(route, prev) });
 
@@ -1106,14 +1152,16 @@ router.start((route) => {
         && prev.params.climbId === route.params.climbId;
     if (isClimbForm(prev) && route.name === 'session') window.scrollTo(0, sessionScrollY);
     else if (prev.name === 'session' && route.name === 'sessions') window.scrollTo(0, listScrollY);
-    else if (!sameRoute && !(isClimbForm(prev) && isClimbForm(route))) window.scrollTo(0, 0);
+    else if (!sameRoute && !justSaved && !(isClimbForm(prev) && isClimbForm(route))) window.scrollTo(0, 0);
 
     if (state.get().user && !sameRoute) loadFor(route);
-});
+}, mayLeave);
 
 // ---- Startup ----
 
 state.subscribe(render);
+state.subscribe(watchClosing);
+document.addEventListener('input', watchClosing);   // typed text is stored without telling subscribers
 
 function onAuth({ user, cantConnect }) {
     const s = state.get();

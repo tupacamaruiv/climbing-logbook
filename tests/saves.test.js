@@ -461,16 +461,16 @@ async function slowSetEdit() {
         byText('.set-edit button', 'Done')?.click();
         await until(() => !$('.set-edit'));
 
-        // That newer edit is saving when the first one finishes.
+        // Opened again and changed while it saves: Done has to wait, so an older save can't land last (#93).
         await edit(12);
         exerciseRow('Bench Press').click();
         exerciseRow('Squat').click();
         $('.set-row').click();
         await setEntry(14, 230, 'edit');
-        slowClick(byText('.set-edit button', 'Done'), SLOW * 2);
+        check(`#63 ${what}: a newer edit waits for the first save`, !!byText('.set-edit button', 'Saving…')?.disabled, $('.set-edit')?.textContent);
         await sleep(SLOW + 50);
-        check(`#63 ${what}: a newer edit keeps saving`, !!byText('.set-edit button', 'Saving…'), $('.set-edit')?.textContent);
-        await sleep(SLOW * 2);
+        byText('.set-edit button', 'Done')?.click();
+        await until(() => !$('.set-edit'));
         check(`#63 ${what}: the newer edit is the one stored`, setsOf(sid)[0].reps === 14 && !$('.set-edit'), setsOf(sid)[0].reps);
 
         // The same edit, changed while it saves.
@@ -704,6 +704,93 @@ async function reopened() {
     check('#88 and Try again shows the saved values', rating() === late, rating());
 }
 
+// #93: a climb or set reopened during its own save never goes back to its old values.
+async function reopenedInside() {
+    const id = climbing[13];
+    const climb = climbsOf(id)[0];
+    const openFirst = async () => {
+        $$('.climb-row')[0].click();
+        await until(() => $('#climb-name'));
+    };
+    const close = async () => {
+        $('.topbar__close').click();
+        await until(() => location.hash === `#/session/${id}` && $('.climb-row'));
+    };
+    const release = async () => { window.__release(); await sleep(100); };
+    await home();
+    await open(id);
+    for (const fails of [false, true]) {
+        const what = fails ? 'failed save' : 'save';
+        const before = climb.boulder_name;
+        /** Starts saving a new name, then closes the form and opens it again. */
+        const saveAndReopen = async (name) => {
+            await openFirst();
+            type($('#climb-name'), name);
+            if (fails) window.__failNext = 'save failed';
+            window.__holdNext = true;
+            saveBtn().click();
+            await sleep(20);
+            await close();
+            await openFirst();
+        };
+
+        await saveAndReopen(`Sent ${fails}`);
+        check(`#93 climb, ${what}: reopened with the values being saved`, $('#climb-name').value === `Sent ${fails}`, $('#climb-name').value);
+        check(`#93 climb, ${what}: can't be saved twice at once`, saveBtn().disabled, saveBtn().textContent);
+        await release();
+        if (fails) {
+            check('#93 climb, failed save: stays open to try again', $('#climb-name')?.value === 'Sent true' && !saveBtn().disabled, location.hash);
+            await close();
+            await openFirst();
+            check('#93 climb, failed save: after closing, the stored values are back', $('#climb-name').value === before, $('#climb-name').value);
+            await close();
+        } else {
+            await until(() => $('.climb-row'));
+            check('#93 climb, save: the list has the new name', $('.climb-row__name')?.textContent === 'Sent false', location.hash);
+        }
+
+        // Changed after reopening.
+        await saveAndReopen(`Again ${fails}`);
+        type($('#climb-notes'), `later ${fails}`);
+        await release();
+        check(`#93 climb, ${what}: a change made after reopening stays`, $('#climb-notes')?.value === `later ${fails}`, location.hash);
+        saveBtn().click();
+        await until(() => location.hash === `#/session/${id}` && $('.climb-row'));
+        eq(`#93 climb, ${what}: saving again stores both`, [climb.boulder_name, climb.notes], [`Again ${fails}`, `later ${fails}`]);
+        await sleep(20);
+    }
+
+    const day = training[8];
+    const [set] = setsOf(day);
+    const reps = () => Number($('.set-edit span.stepper__value')?.textContent) || null;
+    for (const fails of [false, true]) {
+        const what = fails ? 'failed save' : 'save';
+        await home();
+        await open(day);
+        await addExercise(set.exercise === 'Bench Press' ? 'Squat' : 'Bench Press');
+        const reopenSet = async () => {
+            exerciseRow(set.exercise)?.click();
+            $('.set-row').click();
+            await sleep(20);
+        };
+        await reopenSet();
+        const before = set.reps;
+        await setEntry(before + 1, 200, 'edit');
+        if (fails) window.__failNext = 'save failed';
+        slowClick(byText('.set-edit button', 'Done'));
+        await sleep(20);
+        exerciseRow(set.exercise === 'Bench Press' ? 'Squat' : 'Bench Press').click();
+        await reopenSet();
+        eq(`#93 set, ${what}: reopened with the values being saved`, [reps(), $('#weight-edit').value], [before + 1, '200']);
+        await sleep(SLOW + 50);
+        if (fails) check('#93 set, failed save: stays open to try again', reps() === before + 1 && !byText('.set-edit button', 'Done').disabled, reps());
+        else check('#93 set, save: closes, and the new values are stored', !$('.set-edit') && set.reps === before + 1, set.reps);
+        exerciseRow(set.exercise === 'Bench Press' ? 'Squat' : 'Bench Press').click();
+        await reopenSet();
+        check(`#93 set, ${what}: then opens with the stored values`, reps() === set.reps && set.reps === before + (fails ? 0 : 1), reps());
+    }
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
@@ -714,4 +801,5 @@ finish(async () => {
     await slowSetEdit();
     await changedClimb();
     await reopened();
+    await reopenedInside();
 });
