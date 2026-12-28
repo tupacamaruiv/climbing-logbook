@@ -1,6 +1,7 @@
 .env.migration
 __pycache__/
 climbing-reference.md
+docs/v2-planning.md
 # Windows reserved device name accidentally created by POSIX-style `> /dev/null` redirects
 nul
 **/nul
