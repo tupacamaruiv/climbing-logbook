@@ -217,6 +217,44 @@ function leaveSession() {
     router.leave(router.cameFrom('sessions') ? 'sessions' : 'home');
 }
 
+// ---- Unsaved changes ----
+// Leaving with unsaved changes asks first (decided 2026-12-26), whether by the
+// app's buttons, the browser's Back or a swipe.
+
+const isClimbForm = (route) => route.name === 'addClimb' || route.name === 'editClimb';
+
+/** What going to this route would lose, as a question, or null. No route = closing the page. */
+function lossQuestion(to) {
+    const { route, addClimb: f, climbing, training } = state.get();
+    const s = training || climbing;
+    const climb = isClimbForm(route) && !!f && !f.leaving && formChanged(f);
+    // A session stays open under its own climbs' forms.
+    const session = !!s && !s.leaving && (s.dirty || editChanged(s)) && to?.params.sessionId !== s.sessionId;
+    if (climb && session) return 'Leave without saving your changes to this climb and its session?';
+    if (session) return 'Leave without saving your changes to this session?';
+    if (climb) return f.climbId ? 'Leave without saving your changes to this climb?' : 'Discard this climb?';
+    return null;
+}
+
+/** False if leaving would lose something and the user chose to stay. */
+function mayLeave(to) {
+    const question = lossQuestion(to);
+    return !question || confirm(question);
+}
+
+// Closing or reloading the page. The browser words this question itself, and
+// iPhones may not ask. It listens only while something is unsaved, because
+// listening can stop a browser from keeping the page ready for Back.
+function warnBeforeClosing(e) {
+    e.preventDefault();
+    e.returnValue = '';   // for older browsers
+}
+
+function watchClosing() {
+    if (lossQuestion()) window.addEventListener('beforeunload', warnBeforeClosing);
+    else window.removeEventListener('beforeunload', warnBeforeClosing);
+}
+
 // ---- Any open session ----
 // A save can finish after its session was closed and another one opened, so
 // every draft has a `key` that is its own from the moment it's created.
@@ -396,9 +434,7 @@ async function saveClimbing() {
 
 const climbingActions = {
     back() {
-        const c = state.get().climbing;
-        if (c?.dirty && !confirm('Leave without saving your changes to this session?')) return;
-        leaveSession();
+        if (mayLeave(router.HOME)) leaveSession();
     },
     setLocation: (location) => updateClimbing({ location, dirty: true }),
     setDate: (date) => updateClimbing({ date, dirty: true }),
@@ -612,9 +648,7 @@ function setProblem(values) {
 
 const trainingActions = {
     back() {
-        const t = state.get().training;
-        if ((t?.dirty || (t && editChanged(t))) && !confirm('Leave without saving your changes to this session?')) return;
-        leaveSession();
+        if (mayLeave(router.HOME)) leaveSession();
     },
     setDate(date) {
         const t = state.get().training;
@@ -848,7 +882,7 @@ function updateForm(patch, opts) {
 /** True while the form with this key is on screen. Closing it leaves it in the state, so the route counts too. */
 function onClimbForm(key) {
     const f = state.get().addClimb;
-    return f?.key === key && !f.leaving && ['addClimb', 'editClimb'].includes(state.get().route.name);
+    return f?.key === key && !f.leaving && isClimbForm(state.get().route);
 }
 
 function formChanged(f) {
@@ -910,11 +944,8 @@ function patchSessionClimbs(sessionId, change) {
 
 const addClimbActions = {
     close() {
-        const f = state.get().addClimb;
-        if (f.loading || f.notFound || f.loadError) return leaveClimbForm();
-        const question = f.climbId ? 'Leave without saving your changes to this climb?' : 'Discard this climb?';
-        if (formChanged(f) && !confirm(question)) return;
-        leaveClimbForm();
+        const { sessionId } = state.get().addClimb;
+        if (mayLeave({ name: 'session', params: { sessionId } })) leaveClimbForm();
     },
     set: (patch) => updateForm(patch),
     setText: (patch) => updateForm(patch, { quiet: true }),
@@ -1107,7 +1138,6 @@ let listScrollY = 0;
 
 router.start((route) => {
     const prev = state.get().route;
-    const isClimbForm = (r) => r.name === 'addClimb' || r.name === 'editClimb';
     if (isClimbForm(route) && prev.name === 'session') sessionScrollY = window.scrollY;
     if (route.name === 'session' && prev.name === 'sessions') listScrollY = window.scrollY;
 
@@ -1125,11 +1155,13 @@ router.start((route) => {
     else if (!sameRoute && !justSaved && !(isClimbForm(prev) && isClimbForm(route))) window.scrollTo(0, 0);
 
     if (state.get().user && !sameRoute) loadFor(route);
-});
+}, mayLeave);
 
 // ---- Startup ----
 
 state.subscribe(render);
+state.subscribe(watchClosing);
+document.addEventListener('input', watchClosing);   // typed text is stored without telling subscribers
 
 function onAuth({ user, cantConnect }) {
     const s = state.get();
