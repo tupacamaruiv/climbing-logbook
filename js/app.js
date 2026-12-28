@@ -153,23 +153,25 @@ const PAGE_SIZE = 50;
 let listRequest = 0;   // a newer request makes older answers stale
 
 function newSessionList(filter) {
-    return { filter, sessions: null, hasMore: false, loadingMore: false, error: null };
+    return { filter, sessions: null, hasMore: false, loadingMore: false, stale: false, error: null };
 }
 
-function updateList(patch) {
-    state.set({ sessionList: { ...state.get().sessionList, ...patch } });
+function updateList(patch, opts) {
+    state.set({ sessionList: { ...state.get().sessionList, ...patch } }, opts);
 }
 
-/** Loads the first page, or with refresh every page already shown. */
+/** Loads the first page, or with refresh every page already shown, plus the next one if Show more is waiting for it. */
 async function loadSessionList({ refresh = false } = {}) {
     const list = state.get().sessionList;
     const token = ++listRequest;
-    if (!refresh) updateList({ error: null });
+    if (refresh) updateList({ stale: true }, { quiet: true });
+    else updateList({ error: null });
     try {
-        const limit = refresh ? Math.max(PAGE_SIZE, list.sessions.length) : PAGE_SIZE;
+        const shown = refresh ? Math.max(PAGE_SIZE, list.sessions.length) : PAGE_SIZE;
+        const limit = shown + (list.loadingMore ? PAGE_SIZE : 0);
         const page = await db.getSessions({ type: list.filter, offset: 0, limit });
         if (token !== listRequest) return;
-        updateList({ sessions: page.sessions, hasMore: page.hasMore, loadingMore: false });
+        updateList({ sessions: page.sessions, hasMore: page.hasMore, loadingMore: false, stale: false });
     } catch (err) {
         if (token !== listRequest) return;
         handleDbError(err);
@@ -188,8 +190,10 @@ const sessionsActions = {
     async showMore() {
         const list = state.get().sessionList;
         if (list.loadingMore || !list.hasMore) return;
-        const token = ++listRequest;
         updateList({ loadingMore: true });
+        // The next page can't be counted from an outdated list: reload it, with that page.
+        if (list.stale) return loadSessionList({ refresh: true });
+        const token = ++listRequest;
         try {
             const page = await db.getSessions({ type: list.filter, offset: list.sessions.length, limit: PAGE_SIZE });
             if (token !== listRequest) return;

@@ -86,6 +86,56 @@ async function stuckShowMore() {
     eq('#66 and it loads the next page', names(), stored(100));
 }
 
+// #67: Show more during or after a refresh neither skips a session nor keeps a deleted one.
+async function showMoreDuringRefresh() {
+    await openList();
+    let gone = names()[3];
+    await openRow(gone);
+    let releaseDelete = await hold(deleteOnScreen);
+    const releaseRefresh = await hold(releaseDelete);
+    await onList();
+    check('#67 (setup) the deleted session is still listed', names().includes(gone));
+    moreBtn().click();
+    await sleep(50);
+    releaseRefresh();
+    await until(() => names().length > 90);
+    await sleep(50);
+    eq('#67 during a refresh: the first 100 sessions, none skipped', names(), stored(100));
+    check('#67 during a refresh: the button is back', !moreBtn().disabled);
+
+    // The same when the refresh failed.
+    await openList();
+    gone = names()[3];
+    await openRow(gone);
+    releaseDelete = await hold(deleteOnScreen);
+    window.__failNext = 'offline';   // for the refresh
+    releaseDelete();
+    await onList();
+    await until(() => /offline/.test(lastStatus()));
+    check('#67 (setup) after the failed refresh it is still listed', names().includes(gone));
+    moreBtn().click();
+    await until(() => names().length > 90);
+    eq('#67 after a failed refresh: the first 100 sessions, none skipped', names(), stored(100));
+
+    // Without a refresh, Show more still asks only for the next page.
+    moreBtn().click();
+    await until(() => names().length === 150);
+    eq('#67 otherwise only the next page is fetched', window.__queries.at(-1).range, [100, 150]);
+
+    // A refresh that replaces Show more brings its page too.
+    await openList();
+    const id = names()[3];
+    const releaseMore = await hold(() => moreBtn().click());
+    await openRow(id);
+    back();
+    await onList();
+    await until(() => names().length === 100);
+    releaseMore();
+    await sleep(50);
+    eq('#67 a refresh that replaces Show more loads its page', names(), stored(100));
+}
+
 finish(async () => {
     await stuckShowMore();
+    await showMoreDuringRefresh();
 });
