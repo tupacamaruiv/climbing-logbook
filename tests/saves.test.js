@@ -481,6 +481,109 @@ async function slowSetEdit() {
     }
 }
 
+// #87: what changes while a climb is saving isn't lost.
+async function changedClimb() {
+    const id = climbing[9];
+    const list = () => $$('.climb-row__name').map(n => n.textContent);
+    const back = () => until(() => location.hash === `#/session/${id}` && $('.climb-row'));
+    const edits = {
+        grade: [() => change($('#climb-grade'), 'V7'), c => c.grade === 'V7'],
+        name: [() => type($('#climb-name'), 'Renamed'), c => c.boulder_name === 'Renamed'],
+        'send status': [() => byText('.segmented__btn', 'Flash').click(), c => c.send_status === 'Flash'],
+        attempts: [() => $('[aria-label^="More"]').click(), c => c.attempts > 1],
+        project: [() => $('#climb-project').click(), c => c.is_project],
+        highlight: [() => $('#climb-highlight').click(), c => c.performance_highlight],
+        notes: [() => type($('#climb-notes'), 'typed while saving'), c => c.notes === 'typed while saving'],
+    };
+    await open(id);
+    for (const [field, [edit, stored]] of Object.entries(edits)) {
+        const count = climbsOf(id).length;
+        await openAddClimb();
+        fillClimb(`New ${field}`);
+        clear();
+        slowClick(saveBtn());
+        await sleep(20);
+        edit();
+        await sleep(SLOW + 50);
+        const climb = climbsOf(id).at(-1);
+        check(`#87 new climb, ${field}: the form stays open as Edit Climb`, location.hash === `#/session/${id}/climb/${climb.climb_id}`
+            && $('.topbar__title').textContent === 'Edit Climb' && saveBtn().textContent === 'Save Changes' && !saveBtn().disabled && !!byText('button', 'Delete Climb'),
+            `${location.hash} ${saveBtn()?.textContent}`);
+        check(`#87 new climb, ${field}: the message says so`, /logged, but not the changes/.test(lastStatus()), lastStatus());
+        saveBtn()?.click();
+        await back();
+        check(`#87 new climb, ${field}: saving again stores it in the same climb`, climbsOf(id).length === count + 1 && stored(climb), JSON.stringify(climb));
+        check(`#87 new climb, ${field}: listed once`, list().length === count + 1 && list().includes(climb.boulder_name), list().join());
+    }
+
+    // An existing climb.
+    $$('.climb-row')[0].click();
+    await until(() => $('#climb-grade'));
+    const first = climbsOf(id)[0];
+    const count = climbsOf(id).length;
+    type($('#climb-name'), 'Once');
+    slowClick(saveBtn());
+    await sleep(20);
+    type($('#climb-notes'), 'more');
+    await sleep(SLOW + 50);
+    check('#87 existing climb: the form stays open with the change', $('#climb-notes')?.value === 'more' && !saveBtn().disabled, location.hash);
+    check('#87 existing climb: the message says so', /saved, but not the changes/.test(lastStatus()), lastStatus());
+    asked = 0;
+    $('.topbar__close')?.click();
+    await back();
+    check('#87 existing climb: closing asks about the change', asked === 1, asked);
+    check('#87 existing climb: what was sent is stored', first.boulder_name === 'Once' && first.notes !== 'more' && list()[0] === 'Once', JSON.stringify(first));
+
+    // An unnamed climb: named after its latest grade, and its saved name in the delete question.
+    await openAddClimb();
+    fillClimb('');
+    slowClick(saveBtn());
+    await sleep(20);
+    change($('#climb-grade'), 'V8');
+    await sleep(SLOW + 50);
+    byText('button', 'Delete Climb')?.click();
+    check('#87 unnamed climb: the delete question names it', /^Unnamed V3 \(V3\)/.test($('.sheet__text')?.textContent), $('.sheet__text')?.textContent);
+    byText('.sheet button', 'Cancel')?.click();
+    saveBtn()?.click();
+    await back();
+    eq('#87 unnamed climb: named after its latest grade', [climbsOf(id).at(-1).boulder_name, climbsOf(id).at(-1).grade], ['Unnamed V8', 'V8']);
+
+    // Deleting it, from the form that stayed open.
+    await openAddClimb();
+    fillClimb('Short-lived');
+    slowClick(saveBtn());
+    await sleep(20);
+    change($('#climb-grade'), 'V8');
+    await sleep(SLOW + 50);
+    byText('button', 'Delete Climb')?.click();
+    byText('.sheet button', 'Delete Climb')?.click();
+    await back();
+    check('#87 the climb can be deleted straight away', climbsOf(id).length === count + 1 && !list().includes('Short-lived'), list().join());
+
+    // A failed save, or a lost reply, keeps the change for the retry.
+    for (const how of ['fails', 'loses its reply']) {
+        const n = climbsOf(id).length;
+        await openAddClimb();
+        fillClimb('Retried');
+        clear();
+        if (how === 'fails') window.__failNext = 'Failed to fetch';
+        else window.__loseReplyNext = true;
+        slowClick(saveBtn());
+        await sleep(20);
+        type($('#climb-notes'), 'kept');
+        await until(() => /Failed to fetch/.test(lastStatus()));
+        saveBtn().click();
+        await back();
+        check(`#87 a save that ${how}: one climb, with the change`, climbsOf(id).length === n + 1 && climbsOf(id).at(-1).notes === 'kept', JSON.stringify(climbsOf(id).at(-1)));
+    }
+
+    // Nothing changed: it closes as usual, and the next form is a new climb.
+    await openAddClimb();
+    check('#87 the next Add Climb starts blank', $('#climb-name').value === '' && saveBtn().textContent === 'Log Climb' && !byText('button', 'Delete Climb'));
+    $('.topbar__close').click();
+    await back();
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
@@ -489,4 +592,5 @@ finish(async () => {
     await rightExercise();
     await retries();
     await slowSetEdit();
+    await changedClimb();
 });

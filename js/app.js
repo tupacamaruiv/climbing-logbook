@@ -814,6 +814,22 @@ function formChanged(f) {
     });
 }
 
+/**
+ * After Log Climb or Save Changes: leaves, unless something was changed while
+ * it was saving. Then the form stays open as Edit Climb, so the change can be
+ * saved too.
+ */
+function finishClimb(sent, saved) {
+    const done = `${saved.boulderName} ${sent.climbId ? 'saved' : 'logged'}`;
+    const now = onClimbForm(sent.key) ? state.get().addClimb : null;
+    const stay = !!now && formChanged({ ...now, original: sent });
+    showStatus(stay ? `${done}, but not the changes you made while it was saving` : done);
+    if (!now) return;
+    if (!stay) return leaveClimbForm();
+    updateForm({ climbId: saved.climbId, original: climbValues(saved), saving: false });
+    if (!sent.climbId) router.replace('editClimb', { sessionId: saved.sessionId, climbId: saved.climbId });
+}
+
 function leaveClimbForm() {
     const f = state.get().addClimb;
     if (f.returnBack) history.back();
@@ -879,16 +895,10 @@ const addClimbActions = {
         }
         updateForm({ saving: true });
         try {
-            if (editing) {
-                const saved = await db.updateClimb(climb);
-                patchSessionClimbs(saved.sessionId, list => list.map(c => (c.climbId === saved.climbId ? saved : c)));
-                showStatus(`${saved.boulderName} saved`);
-            } else {
-                const saved = await db.addClimb(climb);
-                patchSessionClimbs(saved.sessionId, list => [...list, saved]);
-                showStatus(`${saved.boulderName} logged`);
-            }
-            if (onClimbForm(f.key)) leaveClimbForm();
+            const saved = editing ? await db.updateClimb(climb) : await db.addClimb(climb);
+            patchSessionClimbs(saved.sessionId, list => (editing
+                ? list.map(c => (c.climbId === saved.climbId ? saved : c)) : [...list, saved]));
+            finishClimb(f, saved);
         } catch (err) {
             if (onClimbForm(f.key)) updateForm({ saving: false });
             handleDbError(err);
@@ -1000,6 +1010,8 @@ function enterPatch(route, prev) {
             if (route.name === 'addClimb') return { addClimb: climbForm(id, null, fromSession) };
             // Edit: start from the climb on screen, or load it (a reload or a pasted link).
             const climbId = route.params.climbId;
+            // A new climb that was just logged, with its form still open (finishClimb).
+            if (prev.name === 'addClimb' && s.addClimb?.climbId === climbId) return {};
             const climb = s.climbing?.sessionId === id && !s.climbing.loading
                 ? s.climbing.climbs.find(c => c.climbId === climbId) : null;
             if (climb) return { addClimb: climbForm(id, climb, fromSession) };
@@ -1061,7 +1073,7 @@ router.start((route) => {
         && prev.params.climbId === route.params.climbId;
     if (isClimbForm(prev) && route.name === 'session') window.scrollTo(0, sessionScrollY);
     else if (prev.name === 'session' && route.name === 'sessions') window.scrollTo(0, listScrollY);
-    else if (!sameRoute) window.scrollTo(0, 0);
+    else if (!sameRoute && !(isClimbForm(prev) && isClimbForm(route))) window.scrollTo(0, 0);
 
     if (state.get().user && !sameRoute) loadFor(route);
 });
