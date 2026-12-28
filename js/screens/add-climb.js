@@ -9,11 +9,12 @@
 //            askDelete(), cancelDelete(), confirmDelete() }
 //   set() re-renders (buttons, stepper, checkboxes); setText() doesn't (typing).
 
-import { h, icon } from '../dom.js';
+import { h, icon, show } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { stepper } from '../components/stepper.js';
 import { loadError } from '../components/load-error.js';
 import { confirmSheet } from '../components/confirm-sheet.js';
+import { climbName } from '../logic/format.js';
 import { GRADES } from '../logic/grades.js';
 import { SEND_STATUSES } from '../fields.js';
 
@@ -25,14 +26,14 @@ export function render(container, data, actions) {
     const header = topbar({ title: editing ? 'Edit Climb' : 'Add Climb', onClose: actions.close });
 
     if (f.loading || f.notFound || f.loadError) {
-        container.replaceChildren(header, h('div', { class: 'screen__body' },
+        show(container, header, h('div', { class: 'screen__body' },
             f.loadError ? loadError(f.loadError, actions.retry)
                 : h('p', { class: 'empty' }, f.loading ? 'Loading…' : 'This climb doesn’t exist any more.')));
         return;
     }
 
     const busy = f.saving || f.deleting;
-    container.replaceChildren(
+    show(container,
         header,
         h('div', { class: 'screen__body screen__body--with-bar add-climb' },
             h('div', { class: 'add-climb__top' },
@@ -72,10 +73,10 @@ export function render(container, data, actions) {
                 type: 'button', class: 'btn btn--primary btn--bar',
                 disabled: busy, onClick: actions.log,
             }, saveLabel(f, editing))),
-        // replaceChildren (unlike h) would print a bare `false`, so add the sheet only when open.
+        // show (unlike h) would print a bare `false`, so add the sheet only when open.
         ...(f.confirmingDelete ? [confirmSheet({
             title: 'Delete this climb?',
-            text: `${f.original.boulderName}${f.original.grade ? ` (${f.original.grade})` : ''} will be deleted. This can’t be undone.`,
+            text: `${climbName(f.original.boulderName, f.original.grade)}${f.original.grade ? ` (${f.original.grade})` : ''} will be deleted. This can’t be undone.`,
             confirmLabel: 'Delete Climb',
             busy: f.deleting,
             onConfirm: actions.confirmDelete,

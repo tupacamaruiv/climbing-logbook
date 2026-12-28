@@ -24,7 +24,7 @@
 //            askDeleteSession(), cancelDeleteSession(), confirmDeleteSession() }
 //   target is 'entry' (the next set) or 'edit' (the set being edited).
 
-import { h, icon } from '../dom.js';
+import { h, icon, show } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { picker } from '../components/picker.js';
 import { loadError } from '../components/load-error.js';
@@ -45,7 +45,7 @@ export function render(container, data, actions) {
     const header = topbar({ title: 'Training Session', onBack: actions.back });
 
     if (s.loading || s.loadError || s.notFound) {
-        container.replaceChildren(header, h('div', { class: 'screen__body' }, loadingMessage(s, actions)));
+        show(container, header, h('div', { class: 'screen__body' }, loadingMessage(s, actions)));
         return;
     }
 
@@ -53,7 +53,7 @@ export function render(container, data, actions) {
     const busy = s.saving || s.logging;
     const deleting = s.confirmingDelete && s.sets.find(x => x.trainingId === s.confirmingDelete);
 
-    container.replaceChildren(
+    show(container,
         header,
         h('div', { class: 'screen__body screen__body--with-bar training' },
             datePicker(s, actions),

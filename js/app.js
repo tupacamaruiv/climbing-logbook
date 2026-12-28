@@ -10,6 +10,7 @@ import { localToday, climbName } from './logic/format.js';
 import { notesForEditing, notesForSaving } from './logic/notes.js';
 import { startingEntry, stepReps, stepWeight, parseWeight, formatWeight } from './logic/steppers.js';
 import { appendPage } from './logic/months.js';
+import { typingIn } from './dom.js';
 import { showStatus } from './components/status.js';
 import * as loginScreen from './screens/login.js';
 import * as connectScreen from './screens/connect.js';
@@ -124,10 +125,18 @@ async function reconnect() {
 
 // ---- Home ----
 
+/** The location chosen last on this device, or '' if there's none or it's no longer active. */
+function lastLocation() {
+    const { locations } = state.get();
+    const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
+    return !locations || locations.includes(last) ? last : '';   // not loaded yet: loadLocations checks it
+}
+
 const homeActions = {
     selectLocation(name) {
         state.set({ selectedLocation: name });
         if (name) localStorage.setItem(LAST_LOCATION_KEY, name);
+        else localStorage.removeItem(LAST_LOCATION_KEY);
     },
     startClimbing: () => router.go('newClimbing'),
     startTraining: () => router.go('newTraining'),
@@ -881,11 +890,15 @@ const BLANK_CLIMB = {
     isProject: false, performanceHighlight: false, notes: '',
 };
 
-/** The form's editable values for a saved climb. v1 climbs may have empty grade, status or attempts. */
+/**
+ * The form's editable values for a saved climb. v1 climbs may have empty grade, status or attempts.
+ * The name an unnamed climb was given shows as blank, so saving names it after its grade again.
+ */
 function climbValues(climb) {
+    const unnamed = climb.boulderName === climbName('', climb.grade);
     return {
         grade: climb.grade || '',
-        boulderName: climb.boulderName || '',
+        boulderName: unnamed ? '' : climb.boulderName || '',
         sendStatus: climb.sendStatus || '',
         attempts: climb.attempts ?? 1,
         isProject: !!climb.isProject,
@@ -1039,7 +1052,7 @@ const addClimbActions = {
         try {
             await writing(f.sessionId, db.deleteClimb(f.climbId));
             patchSessionClimbs(f.sessionId, list => list.filter(c => c.climbId !== f.climbId));
-            showStatus(`${f.original.boulderName} deleted`);
+            showStatus(`${climbName(f.original.boulderName, f.original.grade)} deleted`);
             if (onClimbForm(f.key)) leaveClimbForm();
         } catch (err) {
             if (onClimbForm(f.key)) updateForm({ deleting: false, confirmingDelete: false });
@@ -1055,8 +1068,7 @@ async function loadHome() {
     loadRecentSessions();
     await loadLocations();
     const { locations, selectedLocation } = state.get();
-    const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
-    if (!selectedLocation && locations?.includes(last)) state.set({ selectedLocation: last });
+    if (locations && !selectedLocation) state.set({ selectedLocation: lastLocation() });
 }
 
 let recentRequest = 0;   // a newer request makes older answers stale
@@ -1077,7 +1089,11 @@ async function loadLocations() {
     if (state.get().locations !== null) return;
     state.set({ locationsError: null });
     try {
-        state.set({ locations: await db.getLocations() });
+        const locations = await db.getLocations();
+        state.set({ locations });
+        // A new session may have started with the last location before this list could tell it's no longer active.
+        const c = state.get().climbing;
+        if (c?.isNew && c.location && !locations.includes(c.location)) updateClimbing({ location: null });
     } catch (err) {
         handleDbError(err);
         state.set({ locationsError: err.message });
@@ -1121,10 +1137,8 @@ function enterPatch(route, prev) {
         }
         case 'newTraining':
             return { training: newTrainingDraft(), climbing: null };
-        case 'newClimbing': {
-            const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
-            return { climbing: newClimbingDraft(s.selectedLocation || last), training: null };
-        }
+        case 'newClimbing':
+            return { climbing: newClimbingDraft(s.selectedLocation || lastLocation()), training: null };
         case 'session':
             // Coming back from Add Climb keeps the session as it is on screen, unsaved edits included.
             if (s.training?.sessionId === id || s.climbing?.sessionId === id) return {};
@@ -1210,8 +1224,16 @@ state.subscribe(render);
 state.subscribe(watchClosing);
 document.addEventListener('input', watchClosing);   // typed text is stored without telling subscribers
 
+// Tapping anything else ends the typing, so the phone's keyboard closes. show()
+// keeps the text box, and iPhones don't move the focus to a tapped button.
+document.addEventListener('click', (e) => {
+    const box = typingIn();
+    if (box && !box.contains(e.target)) box.blur();
+}, true);
+
 function onAuth({ user, cantConnect }) {
     const s = state.get();
+    if (s.authReady && s.user?.id === user?.id && s.cantConnect === cantConnect) return;   // only the token changed
     const wasSignedIn = !!s.user;
     if (cantConnect && wasSignedIn) return;   // connected in the meantime
     state.set({ authReady: true, user, cantConnect });

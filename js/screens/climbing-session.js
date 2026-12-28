@@ -14,7 +14,7 @@
 //            retryLocations(),
 //            askDeleteSession(), cancelDeleteSession(), confirmDeleteSession() }
 
-import { h, icon } from '../dom.js';
+import { h, icon, show } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { picker } from '../components/picker.js';
 import { loadError } from '../components/load-error.js';
@@ -30,7 +30,7 @@ export function render(container, data, actions) {
     const header = topbar({ title: known ? 'Climbing Session' : 'Session', onBack: actions.back });
 
     if (s.loading || s.loadError || s.notFound) {
-        container.replaceChildren(header, h('div', { class: 'screen__body' }, loadingMessage(s, actions)));
+        show(container, header, h('div', { class: 'screen__body' }, loadingMessage(s, actions)));
         return;
     }
 
@@ -41,7 +41,7 @@ export function render(container, data, actions) {
         onInput: (e) => actions.setNotes(e.target.value),
     });
 
-    container.replaceChildren(
+    show(container,
         header,
         h('div', { class: 'screen__body screen__body--with-bar' },
             h('div', { class: 'session__where' },
