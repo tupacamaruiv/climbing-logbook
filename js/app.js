@@ -173,7 +173,7 @@ async function loadSessionList({ refresh = false } = {}) {
     } catch (err) {
         if (token !== listRequest) return;
         handleDbError(err);
-        if (!refresh) updateList({ error: err.message });
+        updateList(refresh ? { loadingMore: false } : { error: err.message });
     }
 }
 
