@@ -296,8 +296,41 @@ function updateClimbing(patch, opts) {
     if (c) state.set({ climbing: { ...c, ...patch } }, opts);
 }
 
+// Writes still running, as { sessionId, write }. A session closed during one
+// can be opened again, and loading it then could get the values from before.
+const writes = new Set();
+const WRITE_WAIT = 15 * 1000;
+
+/** Notes a write to a session, or to its climbs or sets, until it finishes. Returns the write. */
+function writing(sessionId, write) {
+    const entry = { sessionId, write };
+    writes.add(entry);
+    const done = () => writes.delete(entry);
+    write.then(done, done);
+    return write;
+}
+
+/** Waits for a session's writes to finish. False when they're still running after WRITE_WAIT. */
+async function writesDone(sessionId) {
+    const running = () => [...writes].filter(w => w.sessionId === sessionId).map(w => w.write);
+    let late = false;
+    const timeout = new Promise(resolve => setTimeout(() => { late = true; resolve(); }, WRITE_WAIT));
+    while (running().length && !late) {
+        await Promise.race([Promise.allSettled(running()), timeout]);
+        await new Promise(resolve => setTimeout(resolve));   // one write can start the next, as in Log Set
+    }
+    return !running().length;
+}
+
 async function loadSession(sessionId) {
     updateClimbing({ loading: true, loadError: null });
+    const key = state.get().climbing?.key;
+    const ready = await writesDone(sessionId);
+    if (!openDraft(key)) return;   // moved on meanwhile
+    if (!ready) {
+        patchDraft(key, { loading: false, loadError: 'This session is still saving. Check your signal and try again.' });
+        return;
+    }
     try {
         const session = await db.getSession(sessionId);
         if (state.get().climbing?.sessionId !== sessionId) return;   // moved on meanwhile
@@ -342,7 +375,7 @@ async function saveClimbing() {
     }
     updateClimbing({ saving: true });
     try {
-        const saved = c.isNew ? await db.createSession(session) : await db.updateSession(session);
+        const saved = await writing(c.sessionId, c.isNew ? db.createSession(session) : db.updateSession(session));
         // Anything changed while the save was running keeps the session dirty.
         patchDraft(c.key, { isNew: false, dirty: changedSince(c), saving: false });
         return saved.sessionId;
@@ -396,7 +429,7 @@ async function deleteSessionOnScreen(session) {
     if (!session || session.deletingSession) return;
     patchDraft(session.key, { deletingSession: true });
     try {
-        await db.deleteSession(session.sessionId);
+        await writing(session.sessionId, db.deleteSession(session.sessionId));
         patchDraft(session.key, { deletingSession: false, confirmingSessionDelete: false, dirty: false });
         showStatus('Session deleted');
         if (onSession(session.key)) leaveSession();
@@ -526,10 +559,10 @@ async function saveTraining() {
     }
     updateTraining({ saving: true });
     try {
-        const saved = t.isNew ? await db.createSession(session) : await db.updateSession(session);
+        const saved = await writing(t.sessionId, t.isNew ? db.createSession(session) : db.updateSession(session));
         // Every set keeps its session's date, including one whose reply was lost, so it isn't in t.sets.
         if (!t.isNew && t.savedDate !== saved.date) {
-            await db.moveSessionSets(saved.sessionId, saved.date);
+            await writing(saved.sessionId, db.moveSessionSets(saved.sessionId, saved.date));
             const now = openDraft(t.key);
             if (now) patchDraft(t.key, { sets: now.sets.map(x => ({ ...x, date: saved.date })) }, { quiet: true });
         }
@@ -655,7 +688,7 @@ const trainingActions = {
         }
         patchDraft(t.key, { logging: true, setIds: { ...openDraft(t.key)?.setIds, [exercise]: trainingId } });
         try {
-            const saved = await db.addSet(set);
+            const saved = await writing(sessionId, db.addSet(set));
             const after = openDraft(t.key) || t;
             const count = after.sets.filter(x => x.exercise === saved.exercise).length + 1;
             patchDraft(t.key, {
@@ -696,7 +729,7 @@ const trainingActions = {
         }
         updateTraining({ editing: { ...e, saving: true } });
         try {
-            const saved = await db.updateSet({ trainingId: e.trainingId, ...values });
+            const saved = await writing(t.sessionId, db.updateSet({ trainingId: e.trainingId, ...values }));
             const now = openDraft(t.key);
             showStatus('Set saved');
             if (!now) return;
@@ -723,7 +756,7 @@ const trainingActions = {
         if (!id || t.deleting) return;
         updateTraining({ deleting: true });
         try {
-            await db.deleteSet(id);
+            await writing(t.sessionId, db.deleteSet(id));
             const now = openDraft(t.key);
             if (!now) return;
             const gone = now.sets.find(x => x.trainingId === id);
@@ -814,6 +847,22 @@ function formChanged(f) {
     });
 }
 
+/**
+ * After Log Climb or Save Changes: leaves, unless something was changed while
+ * it was saving. Then the form stays open as Edit Climb, so the change can be
+ * saved too.
+ */
+function finishClimb(sent, saved) {
+    const done = `${saved.boulderName} ${sent.climbId ? 'saved' : 'logged'}`;
+    const now = onClimbForm(sent.key) ? state.get().addClimb : null;
+    const stay = !!now && formChanged({ ...now, original: sent });
+    showStatus(stay ? `${done}, but not the changes you made while it was saving` : done);
+    if (!now) return;
+    if (!stay) return leaveClimbForm();
+    updateForm({ climbId: saved.climbId, original: climbValues(saved), saving: false });
+    if (!sent.climbId) router.replace('editClimb', { sessionId: saved.sessionId, climbId: saved.climbId });
+}
+
 function leaveClimbForm() {
     const f = state.get().addClimb;
     if (f.returnBack) history.back();
@@ -879,16 +928,10 @@ const addClimbActions = {
         }
         updateForm({ saving: true });
         try {
-            if (editing) {
-                const saved = await db.updateClimb(climb);
-                patchSessionClimbs(saved.sessionId, list => list.map(c => (c.climbId === saved.climbId ? saved : c)));
-                showStatus(`${saved.boulderName} saved`);
-            } else {
-                const saved = await db.addClimb(climb);
-                patchSessionClimbs(saved.sessionId, list => [...list, saved]);
-                showStatus(`${saved.boulderName} logged`);
-            }
-            if (onClimbForm(f.key)) leaveClimbForm();
+            const saved = await writing(f.sessionId, editing ? db.updateClimb(climb) : db.addClimb(climb));
+            patchSessionClimbs(saved.sessionId, list => (editing
+                ? list.map(c => (c.climbId === saved.climbId ? saved : c)) : [...list, saved]));
+            finishClimb(f, saved);
         } catch (err) {
             if (onClimbForm(f.key)) updateForm({ saving: false });
             handleDbError(err);
@@ -901,7 +944,7 @@ const addClimbActions = {
         if (f.deleting) return;
         updateForm({ deleting: true });
         try {
-            await db.deleteClimb(f.climbId);
+            await writing(f.sessionId, db.deleteClimb(f.climbId));
             patchSessionClimbs(f.sessionId, list => list.filter(c => c.climbId !== f.climbId));
             showStatus(`${f.original.boulderName} deleted`);
             if (onClimbForm(f.key)) leaveClimbForm();
@@ -1000,6 +1043,8 @@ function enterPatch(route, prev) {
             if (route.name === 'addClimb') return { addClimb: climbForm(id, null, fromSession) };
             // Edit: start from the climb on screen, or load it (a reload or a pasted link).
             const climbId = route.params.climbId;
+            // A new climb that was just logged, with its form still open (finishClimb).
+            if (prev.name === 'addClimb' && s.addClimb?.climbId === climbId) return {};
             const climb = s.climbing?.sessionId === id && !s.climbing.loading
                 ? s.climbing.climbs.find(c => c.climbId === climbId) : null;
             if (climb) return { addClimb: climbForm(id, climb, fromSession) };
@@ -1061,7 +1106,7 @@ router.start((route) => {
         && prev.params.climbId === route.params.climbId;
     if (isClimbForm(prev) && route.name === 'session') window.scrollTo(0, sessionScrollY);
     else if (prev.name === 'session' && route.name === 'sessions') window.scrollTo(0, listScrollY);
-    else if (!sameRoute) window.scrollTo(0, 0);
+    else if (!sameRoute && !(isClimbForm(prev) && isClimbForm(route))) window.scrollTo(0, 0);
 
     if (state.get().user && !sameRoute) loadFor(route);
 });
