@@ -12,7 +12,7 @@
 //   valid(v)      false for a bad value (empty values skip this check)
 //   invalidMsg    shown when valid() fails
 //
-// Columns not listed here (media, updated_at) are never written, so v2 keeps
+// Columns not listed here (media, updated_at) are never read or written, so v2 keeps
 // whatever v1 stored in them.
 
 import { isGrade } from './logic/grades.js';
@@ -86,6 +86,9 @@ export function validate(fields, obj) {
     }
     return null;
 }
+
+/** The table's columns, for a query's select(). */
+export const columns = fields => fields.map(f => f.col).join(', ');
 
 /** Database row -> app object. Columns missing from the row come back as null. */
 export function fromRow(fields, row) {
