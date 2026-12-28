@@ -44,11 +44,12 @@ let state = {
     addClimb: null,
 
     // Training session screen (M4). { key, sessionId, sessionType, isNew, date,
-    //   savedDate, rating, notes, sets (oldest first), pending (exercises
+    //   savedDate (the date its sets are on; null = not saved, or moving them
+    //   failed), rating, notes, sets (oldest first), pending (exercises
     //   added but not logged), setIds { [exercise]: the ID of a set that
     //   hasn't been confirmed as logged, for trying again }, open (the
     //   exercise whose card is open), entry { reps, weight (text) } for the
-    //   next set, entryTouched,
+    //   next set, entryTouched (the user changed it),
     //   last { [exercise]: { reps, weight, date } | null | 'loading' },
     //   editing { key (this edit's own), trainingId, reps, weight, saving } | null,
     //   confirmingDelete (a set's ID) | null, deleting, loading, loadError,

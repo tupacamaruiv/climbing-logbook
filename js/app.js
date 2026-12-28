@@ -569,14 +569,18 @@ function openFirstExercise() {
 /** Opens an exercise's card (collapsing the open one) and starts the next set's steppers. */
 function openExercise(name) {
     const t = state.get().training;
-    const last = t.last[name];
-    updateTraining({
-        open: name,
-        editing: null,
-        entry: startingEntry(name, t.sets, last && last !== 'loading' ? last : null),
+    updateTraining({ open: name, editing: null, ...nextEntry({ ...t, open: name, entryTouched: false }, t.sets) });
+    if (t.last[name] === undefined) loadLast(name);
+}
+
+/** The next set's steppers for the open exercise, now that the session has these sets. Values the user entered stay. */
+function nextEntry(t, sets) {
+    if (t.entryTouched) return {};
+    const last = t.last[t.open];
+    return {
+        entry: startingEntry(t.open, sets, last && last !== 'loading' ? last : null),
         entryTouched: false,
-    });
-    if (last === undefined) loadLast(name);
+    };
 }
 
 /** Fetches the exercise's "Last:" set; fills the steppers if nothing was tapped meanwhile. */
@@ -624,7 +628,10 @@ async function saveTraining() {
     try {
         const saved = await writingSession(t.sessionId, t.isNew ? db.createSession(session) : db.updateSession(session));
         // Every set keeps its session's date, including one whose reply was lost, so it isn't in t.sets.
-        if (!t.isNew && t.savedDate !== saved.date) {
+        // The sets' own dates count too: an earlier move may have failed before the session was closed.
+        if (!t.isNew && (t.savedDate !== saved.date || t.sets.some(x => x.date !== saved.date))) {
+            // Until the move is confirmed, the sets may be on either date, so the next save has to move them.
+            patchDraft(t.key, { savedDate: null, dirty: true }, { quiet: true });
             await writing(saved.sessionId, db.moveSessionSets(saved.sessionId, saved.date));
             const now = openDraft(t.key);
             if (now) patchDraft(t.key, { sets: now.sets.map(x => ({ ...x, date: saved.date })) }, { quiet: true });
@@ -655,6 +662,11 @@ function editChanged(t) {
     return !!set && (e.reps !== (set.reps ?? null) || e.weight.trim() !== formatWeight(set.weight));
 }
 
+/** False if the set being edited was changed and the user chose to keep editing it. */
+function mayCloseEdit(t) {
+    return !editChanged(t) || confirm('Discard your changes to this set?');
+}
+
 function setValues(src) {
     return { reps: src.reps, weight: parseWeight(src.weight) };
 }
@@ -683,6 +695,7 @@ const trainingActions = {
 
     addExercise(name) {
         const t = state.get().training;
+        if (!mayCloseEdit(t)) return updateTraining({});   // draws the list again, with nothing picked
         if (!t.sets.some(x => x.exercise === name) && !t.pending.includes(name)) {
             updateTraining({ pending: [...t.pending, name] }, { quiet: true });
         }
@@ -702,9 +715,7 @@ const trainingActions = {
         updateTraining({ pending: t.pending.filter(p => p !== name), open: t.open === name ? null : t.open });
     },
     openExercise(name) {
-        const t = state.get().training;
-        if (editChanged(t) && !confirm('Discard your changes to this set?')) return;
-        openExercise(name);
+        if (mayCloseEdit(state.get().training)) openExercise(name);
     },
 
     stepReps: (target, delta) => updateTraining(patchValues(target, v => ({ reps: stepReps(v.reps, delta) }))),
@@ -757,6 +768,8 @@ const trainingActions = {
                 pending: after.pending.filter(p => p !== saved.exercise),
                 setIds: { ...after.setIds, [exercise]: null },   // the next set is a new one
                 logging: false,
+                // These values are the last set now. Ones changed since Log Set was tapped are for the next.
+                ...(after.entry === t.entry ? { entryTouched: false } : {}),
             });
             showStatus(`${saved.exercise}: set ${count} logged`);
         } catch (err) {
@@ -768,7 +781,7 @@ const trainingActions = {
     editSet(trainingId) {
         const t = state.get().training;
         if (t.editing?.trainingId === trainingId) return;
-        if (editChanged(t) && !confirm('Discard your changes to this set?')) return;
+        if (!mayCloseEdit(t)) return;
         const set = t.sets.find(x => x.trainingId === trainingId);
         if (!set) return;
         updateTraining({
@@ -780,7 +793,7 @@ const trainingActions = {
         const t = state.get().training;
         const e = t.editing;
         if (!e || e.saving) return;
-        const finished = (now, sets) => ({ editing: null, entry: startingEntry(now.open, sets, null), entryTouched: false });
+        const finished = (now, sets) => ({ editing: null, ...nextEntry(now, sets) });
         if (!editChanged(t)) return updateTraining(finished(t, t.sets));
         const values = setValues(e);
         const problem = setProblem(values);
@@ -831,7 +844,7 @@ const trainingActions = {
                 ? [...now.pending, gone.exercise] : now.pending;
             updateTraining({
                 sets, pending, editing: null, confirmingDelete: null, deleting: false,
-                entry: startingEntry(now.open, sets, null), entryTouched: false,
+                ...nextEntry(now, sets),
             });
             showStatus('Set deleted');
         } catch (err) {
