@@ -1041,7 +1041,7 @@ function enterPatch(route, prev) {
             return { training: newTrainingDraft(), climbing: null };
         case 'newClimbing': {
             const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
-            return { climbing: newClimbingDraft(s.selectedLocation || last) };
+            return { climbing: newClimbingDraft(s.selectedLocation || last), training: null };
         }
         case 'session':
             // Coming back from Add Climb keeps the session as it is on screen, unsaved edits included.
