@@ -135,7 +135,29 @@ async function showMoreDuringRefresh() {
     eq('#67 a refresh that replaces Show more loads its page', names(), stored(100));
 }
 
+// #74: an answer that arrives after sign-out isn't stored.
+async function lateAnswer() {
+    for (const [what, start] of [
+        ['first page', () => $('.sessions__filter[data-filter="all"]').click()],
+        ['Show more', () => moreBtn().click()],
+    ]) {
+        await openList();
+        const release = await hold(start);
+        window.__auth.signOut();   // as when it ends in another tab
+        await until(onLogin);
+        release();
+        await sleep(50);
+        $('#login-email').value = 'test@example.com';
+        $('#login-password').value = 'made-up';
+        $('button[type="submit"]').click();
+        await until(() => names().length);
+        check(`#74 ${what}: signing back in starts on All`, filterOn() === 'all', filterOn());
+        check(`#74 ${what}: with one page`, names().length === 50, names().length);
+    }
+}
+
 finish(async () => {
     await stuckShowMore();
     await showMoreDuringRefresh();
+    await lateAnswer();
 });

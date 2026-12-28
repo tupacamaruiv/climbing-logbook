@@ -1181,6 +1181,7 @@ function onAuth({ user, cantConnect }) {
         // kept: an expired sign-in lands here mid-session, and signing back in
         // should bring back what was typed (Sign Out itself is only on Home,
         // where neither is open).
+        listRequest++;   // an answer still on its way isn't stored
         state.set({ locations: null, exercises: null, recentSessions: null, selectedLocation: '', homeError: null,
                     sessionList: null });
     }
