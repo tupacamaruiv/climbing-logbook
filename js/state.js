@@ -43,7 +43,7 @@ let state = {
     //   hasn't been confirmed as logged, for trying again }, open (the
     //   exercise whose card is open), entry { reps, weight (text) } for the next set, entryTouched,
     //   last { [exercise]: { reps, weight, date } | null | 'loading' },
-    //   editing { trainingId, reps, weight, saving } | null,
+    //   editing { key (this edit's own), trainingId, reps, weight, saving } | null,
     //   confirmingDelete (a set's ID) | null, deleting, loading, loadError,
     //   notFound, dirty, saving, logging }. null = none open.
     training: null,

@@ -657,18 +657,15 @@ const trainingActions = {
         if (!set) return;
         updateTraining({
             open: set.exercise,
-            editing: { trainingId, reps: set.reps ?? null, weight: formatWeight(set.weight), saving: false },
+            editing: { key: Symbol('edit'), trainingId, reps: set.reps ?? null, weight: formatWeight(set.weight), saving: false },
         });
     },
     async doneEdit() {
         const t = state.get().training;
         const e = t.editing;
         if (!e || e.saving) return;
-        const finish = () => {
-            const now = state.get().training;
-            updateTraining({ editing: null, entry: startingEntry(now.open, now.sets, null), entryTouched: false });
-        };
-        if (!editChanged(t)) return finish();
+        const finished = (now, sets) => ({ editing: null, entry: startingEntry(now.open, sets, null), entryTouched: false });
+        if (!editChanged(t)) return updateTraining(finished(t, t.sets));
         const values = setValues(e);
         const problem = setProblem(values);
         if (problem) {
@@ -679,13 +676,20 @@ const trainingActions = {
         try {
             const saved = await db.updateSet({ trainingId: e.trainingId, ...values });
             const now = openDraft(t.key);
-            if (!now) return;
-            updateTraining({ sets: now.sets.map(x => (x.trainingId === saved.trainingId ? saved : x)) }, { quiet: true });
             showStatus('Set saved');
-            finish();
+            if (!now) return;
+            const sets = now.sets.map(x => (x.trainingId === saved.trainingId ? saved : x));
+            // By now this edit may be closed, with another exercise or edit open: leave that alone.
+            // If its values were changed while it was saving, it stays open with them.
+            const mine = now.editing?.key === e.key;
+            const changed = mine && (now.editing.reps !== e.reps || now.editing.weight !== e.weight);
+            patchDraft(t.key, {
+                sets,
+                ...(changed ? { editing: { ...now.editing, saving: false } } : mine ? finished(now, sets) : {}),
+            });
         } catch (err) {
             const now = openDraft(t.key);
-            if (now?.editing) updateTraining({ editing: { ...now.editing, saving: false } });
+            if (now?.editing?.key === e.key) patchDraft(t.key, { editing: { ...now.editing, saving: false } });
             handleDbError(err);
         }
     },

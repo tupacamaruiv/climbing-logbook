@@ -405,6 +405,62 @@ async function retries() {
     eq('#53 set with a lost reply: moves with its session’s date', setsOf(day).map(x => x.date), ['2026-09-09']);
 }
 
+// #63: a slow set edit only finishes its own edit.
+async function slowSetEdit() {
+    for (const fails of [false, true]) {
+        const what = fails ? 'failed' : 'finished';
+        await newTraining('Squat', 'Bench Press');
+        await setEntry(5, 225);
+        logSetBtn().click();
+        await until(() => /set 1 logged/.test(lastStatus()));
+        const sid = db.sessions.at(-1).session_id;
+        const edit = async (reps) => {
+            $('.set-row').click();
+            await setEntry(reps, 225, 'edit');
+            if (fails) window.__failNext = 'edit failed';
+            slowClick(byText('.set-edit button', 'Done'));
+            await sleep(20);
+        };
+        await edit(6);
+        exerciseRow('Bench Press').click();
+        await setEntry(8, 135);
+        await sleep(SLOW + 50);
+        eq(`#63 ${what}: Bench Press keeps its values`, [openName(), $('.training__entry span.stepper__value')?.textContent, $('#weight-entry')?.value], ['Bench Press', '8', '135']);
+        check(`#63 ${what}: the Squat set is ${fails ? 'unchanged' : 'saved'}`, setsOf(sid)[0].reps === (fails ? 5 : 6), setsOf(sid)[0].reps);
+
+        // Another edit in progress: the same set, closed and opened again.
+        exerciseRow('Squat').click();
+        await edit(9);
+        exerciseRow('Bench Press').click();
+        exerciseRow('Squat').click();
+        $('.set-row').click();
+        await setEntry(11, 230, 'edit');
+        await sleep(SLOW + 50);
+        eq(`#63 ${what}: a newer edit of the set stays open`, [$('.set-edit span.stepper__value')?.textContent, $('#weight-edit')?.value, byText('.set-edit button', 'Done')?.disabled], ['11', '230', false]);
+
+        byText('.set-edit button', 'Done')?.click();
+        await until(() => !$('.set-edit'));
+
+        // That newer edit is saving when the first one finishes.
+        await edit(12);
+        exerciseRow('Bench Press').click();
+        exerciseRow('Squat').click();
+        $('.set-row').click();
+        await setEntry(14, 230, 'edit');
+        slowClick(byText('.set-edit button', 'Done'), SLOW * 2);
+        await sleep(SLOW + 50);
+        check(`#63 ${what}: a newer edit keeps saving`, !!byText('.set-edit button', 'Saving…'), $('.set-edit')?.textContent);
+        await sleep(SLOW * 2);
+        check(`#63 ${what}: the newer edit is the one stored`, setsOf(sid)[0].reps === 14 && !$('.set-edit'), setsOf(sid)[0].reps);
+
+        // The same edit, changed while it saves.
+        await edit(12);
+        $('.set-edit [aria-label="More reps"]').click();
+        await sleep(SLOW + 50);
+        eq(`#63 ${what}: reps changed during the save aren’t lost`, [$('.set-edit span.stepper__value')?.textContent, byText('.set-edit button', 'Done')?.disabled], ['13', false]);
+    }
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
@@ -412,4 +468,5 @@ finish(async () => {
     await changedMeanwhile();
     await rightExercise();
     await retries();
+    await slowSetEdit();
 });
