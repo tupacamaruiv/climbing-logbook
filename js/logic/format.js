@@ -17,11 +17,11 @@ function parseIsoDate(iso) {
     return { y, m, d };
 }
 
-/** '2026-12-24' -> 'Thu, Dec 24' (the home screen's header date). */
-export function formatHeaderDate(iso) {
+/** '2026-12-24' -> 'Thu, Dec 24' this year, 'Wed, Dec 24, 2025' in other years. */
+export function formatLongDate(iso, todayIso) {
     const { y, m, d } = parseIsoDate(iso);
     const weekday = WEEKDAYS[new Date(y, m - 1, d).getDay()];
-    return `${weekday}, ${MONTHS[m - 1]} ${d}`;
+    return `${weekday}, ${formatShortDate(iso, todayIso)}`;
 }
 
 /** Session row date: 'Dec 22' this year, 'Dec 22, 2025' in other years. */

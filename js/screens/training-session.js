@@ -31,7 +31,7 @@ import { loadError } from '../components/load-error.js';
 import { ratingRow } from '../components/rating-row.js';
 import { stepper } from '../components/stepper.js';
 import { confirmSheet } from '../components/confirm-sheet.js';
-import { formatHeaderDate, sessionDeletePrompt } from '../logic/format.js';
+import { formatLongDate, sessionDeletePrompt } from '../logic/format.js';
 import {
     exerciseOrder, exerciseSummary, lastLine, repsText, weightText, parseWeight,
 } from '../logic/steppers.js';
@@ -56,7 +56,7 @@ export function render(container, data, actions) {
     show(container,
         header,
         h('div', { class: 'screen__body screen__body--with-bar training' },
-            datePicker(s, actions),
+            datePicker(s, data.today, actions),
             names.map(name => (name === s.open
                 ? openCard(name, s, data, actions)
                 : collapsedRow(name, s, actions))),
@@ -113,13 +113,13 @@ function setNumber(sets, set) {
     return sets.filter(x => x.exercise === set.exercise).indexOf(set) + 1;
 }
 
-function datePicker(s, actions) {
+function datePicker(s, today, actions) {
     const input = h('input', {
         type: 'date', 'aria-label': 'Date', value: s.date, required: true,
         onChange: (e) => { if (e.target.value) actions.setDate(e.target.value); },
     });
     return picker({
-        control: input, text: formatHeaderDate(s.date), mono: true, extraClass: 'training__date',
+        control: input, text: formatLongDate(s.date, today), mono: true, extraClass: 'training__date',
     });
 }
 

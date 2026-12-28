@@ -15,11 +15,11 @@ import { h } from '../dom.js';
 import { topbar } from '../components/topbar.js';
 import { loadError } from '../components/load-error.js';
 import { sessionRow } from '../components/session-row.js';
-import { formatHeaderDate } from '../logic/format.js';
+import { formatLongDate } from '../logic/format.js';
 
 export function render(container, data, actions) {
     container.replaceChildren(
-        topbar({ title: 'My Logbook', date: formatHeaderDate(data.today) }),
+        topbar({ title: 'My Logbook', date: formatLongDate(data.today, data.today) }),
         h('div', { class: 'screen__body' },
             locationField(data, actions),
             h('div', { class: 'home__start' },
