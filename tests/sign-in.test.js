@@ -191,9 +191,67 @@ async function startup() {
     window.__auth.lastRefreshFailure = null;
 }
 
+// #54: "deleted" is only said when the row is gone.
+async function deletes() {
+    const confirmBtn = () => $('.sheet .btn--danger') || $$('.sheet button').find(b => /^Delete/.test(b.textContent));
+    async function openClimb(id) {
+        await open(id);
+        $('.climb-row').click();
+        await until(() => byText('button', 'Delete Climb'));
+    }
+    async function openSet(id) {
+        await open(id);
+        $('.set-row').click();
+        await until(() => byText('button', 'Delete Set'));
+    }
+    const kinds = [
+        { what: 'session', label: 'Delete Session', ids: climbing.slice(2, 5), open, count: () => db.sessions.length },
+        { what: 'training session', label: 'Delete Session', ids: training.slice(0, 3), open, count: () => db.sessions.length },
+        { what: 'climb', label: 'Delete Climb', ids: climbing.slice(5, 8), open: openClimb, count: () => db.climbs.length },
+        { what: 'set', label: 'Delete Set', ids: training.slice(3, 6), open: openSet, count: () => db.training.length },
+    ];
+    for (const { what, label, ids, open, count } of kinds) {
+        const tapDelete = async () => {
+            clear();
+            byText('button', label).click();
+            await until(confirmBtn);
+            confirmBtn().click();
+            await until(lastStatus);
+            await sleep(50);
+        };
+
+        // No connection, then a delete that matches nothing though the row is there.
+        await open(ids[0]);
+        const where = location.hash, before = count();
+        for (const [why, setUp, tearDown] of [
+            ['no connection', () => { window.__token = 'offline'; }, reconnect],
+            ['nothing deleted', () => { window.__denyDelete = true; }, () => { window.__denyDelete = false; }],
+        ]) {
+            setUp();
+            await tapDelete();
+            tearDown();
+            check(`#54 ${what}, ${why}: says it couldn’t delete`, /Couldn’t delete/.test(lastStatus()) && count() === before, lastStatus());
+            check(`#54 ${what}, ${why}: stays there to try again`, location.hash === where && !!byText('button', label) && !$('.sheet'), location.hash);
+        }
+        await tapDelete();
+        check(`#54 ${what}: trying again deletes it`, / deleted$/.test(lastStatus()) && count() < before, lastStatus());
+
+        // The delete worked but its reply was lost: trying again finds it gone.
+        await open(ids[1]);
+        const n = count();
+        window.__loseReplyNext = true;
+        await tapDelete();
+        check(`#54 ${what}, lost reply: shows an error`, /Couldn’t delete/.test(lastStatus()) && count() < n, lastStatus());
+        await tapDelete();
+        check(`#54 ${what}, lost reply: trying again says it’s deleted`, / deleted$/.test(lastStatus()), lastStatus());
+    }
+    await home();
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await thisDeviceOnly();
     await failedRefresh();
     await startup();
+    await deletes();
 });

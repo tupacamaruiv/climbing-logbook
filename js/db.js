@@ -278,13 +278,25 @@ export async function updateClimb(climb) {
     return rowToClimb(data);
 }
 
+/**
+ * Deletes a row, and makes sure: a delete that matches nothing isn't an error.
+ * That's fine when the row is gone, as when an earlier try worked but its
+ * reply was lost.
+ */
+async function deleteRow(what, table, key, id) {
+    const deleted = await run(what, sb.from(table).delete().eq(key, id).select(key));
+    if (deleted.length) return;
+    const left = await run(what, sb.from(table).select(key).eq(key, id));
+    if (left.length) throw new DbError(`${what}: It’s still in your logbook. Try again.`);
+}
+
 /** Deletes a session; the database cascade deletes its climbs or sets with it. */
 export async function deleteSession(sessionId) {
-    await run('Couldn’t delete the session', sb.from('sessions').delete().eq('session_id', sessionId));
+    await deleteRow('Couldn’t delete the session', 'sessions', 'session_id', sessionId);
 }
 
 export async function deleteClimb(climbId) {
-    await run('Couldn’t delete the climb', sb.from('climbs').delete().eq('climb_id', climbId));
+    await deleteRow('Couldn’t delete the climb', 'climbs', 'climb_id', climbId);
 }
 
 /** Inserts a set; returns it as saved. */
@@ -307,7 +319,7 @@ export async function updateSet({ trainingId, reps, weight }) {
 }
 
 export async function deleteSet(trainingId) {
-    await run('Couldn’t delete the set', sb.from('training').delete().eq('training_id', trainingId));
+    await deleteRow('Couldn’t delete the set', 'training', 'training_id', trainingId);
 }
 
 /**
