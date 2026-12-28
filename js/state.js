@@ -26,7 +26,8 @@ let state = {
 
     // All Sessions (M5): { filter ('all' | 'climbing' | 'training'), sessions
     //   (newest first; null = first page not loaded), hasMore, loadingMore,
-    //   error }. null = not open yet.
+    //   stale (a refresh is running or failed, so it may be outdated), error }.
+    //   null = not open yet.
     sessionList: null,
 
     // Climbing session screen (M3). The session on screen, saved or not:

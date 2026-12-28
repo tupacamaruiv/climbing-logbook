@@ -153,28 +153,38 @@ const PAGE_SIZE = 50;
 let listRequest = 0;   // a newer request makes older answers stale
 
 function newSessionList(filter) {
-    return { filter, sessions: null, hasMore: false, loadingMore: false, error: null };
+    return { filter, sessions: null, hasMore: false, loadingMore: false, stale: false, error: null };
 }
 
-function updateList(patch) {
-    state.set({ sessionList: { ...state.get().sessionList, ...patch } });
+function updateList(patch, opts) {
+    state.set({ sessionList: { ...state.get().sessionList, ...patch } }, opts);
 }
 
-/** Loads the first page, or with refresh every page already shown. */
+/** Loads the first page, or with refresh every page already shown, plus the next one if Show more is waiting for it. */
 async function loadSessionList({ refresh = false } = {}) {
     const list = state.get().sessionList;
     const token = ++listRequest;
-    if (!refresh) updateList({ error: null });
+    if (refresh) updateList({ stale: true }, { quiet: true });
+    else updateList({ error: null });
     try {
-        const limit = refresh ? Math.max(PAGE_SIZE, list.sessions.length) : PAGE_SIZE;
+        const shown = refresh ? Math.max(PAGE_SIZE, list.sessions.length) : PAGE_SIZE;
+        const limit = shown + (list.loadingMore ? PAGE_SIZE : 0);
         const page = await db.getSessions({ type: list.filter, offset: 0, limit });
         if (token !== listRequest) return;
-        updateList({ sessions: page.sessions, hasMore: page.hasMore, loadingMore: false });
+        updateList({ sessions: page.sessions, hasMore: page.hasMore, loadingMore: false, stale: false });
     } catch (err) {
         if (token !== listRequest) return;
         handleDbError(err);
-        if (!refresh) updateList({ error: err.message });
+        updateList(refresh ? { loadingMore: false } : { error: err.message });
     }
+}
+
+/** After a session's save or delete: reloads the list on screen, which may have loaded just before it. */
+function reloadShownList() {
+    const { user, route, sessionList } = state.get();
+    if (!user) return;
+    if (route.name === 'home') loadRecentSessions();
+    if (route.name === 'sessions') loadSessionList({ refresh: !!sessionList.sessions });
 }
 
 const sessionsActions = {
@@ -188,8 +198,10 @@ const sessionsActions = {
     async showMore() {
         const list = state.get().sessionList;
         if (list.loadingMore || !list.hasMore) return;
-        const token = ++listRequest;
         updateList({ loadingMore: true });
+        // The next page can't be counted from an outdated list: reload it, with that page.
+        if (list.stale) return loadSessionList({ refresh: true });
+        const token = ++listRequest;
         try {
             const page = await db.getSessions({ type: list.filter, offset: list.sessions.length, limit: PAGE_SIZE });
             if (token !== listRequest) return;
@@ -352,6 +364,13 @@ function writing(sessionId, write) {
     return write;
 }
 
+/** The same for a save or delete of the session itself, which also shows in the lists. */
+async function writingSession(sessionId, write) {
+    const result = await writing(sessionId, write);
+    reloadShownList();
+    return result;
+}
+
 /** Waits for a session's writes to finish. False when they're still running after WRITE_WAIT. */
 async function writesDone(sessionId) {
     const running = () => [...writes].filter(w => w.sessionId === sessionId).map(w => w.write);
@@ -421,7 +440,7 @@ async function saveClimbing() {
     }
     updateClimbing({ saving: true });
     try {
-        const saved = await writing(c.sessionId, c.isNew ? db.createSession(session) : db.updateSession(session));
+        const saved = await writingSession(c.sessionId, c.isNew ? db.createSession(session) : db.updateSession(session));
         // Anything changed while the save was running keeps the session dirty.
         patchDraft(c.key, { isNew: false, dirty: changedSince(c), saving: false });
         return saved.sessionId;
@@ -473,7 +492,7 @@ async function deleteSessionOnScreen(session) {
     if (!session || session.deletingSession) return;
     patchDraft(session.key, { deletingSession: true });
     try {
-        await writing(session.sessionId, db.deleteSession(session.sessionId));
+        await writingSession(session.sessionId, db.deleteSession(session.sessionId));
         patchDraft(session.key, { deletingSession: false, confirmingSessionDelete: false, dirty: false });
         showStatus('Session deleted');
         if (onSession(session.key)) leaveSession();
@@ -603,7 +622,7 @@ async function saveTraining() {
     }
     updateTraining({ saving: true });
     try {
-        const saved = await writing(t.sessionId, t.isNew ? db.createSession(session) : db.updateSession(session));
+        const saved = await writingSession(t.sessionId, t.isNew ? db.createSession(session) : db.updateSession(session));
         // Every set keeps its session's date, including one whose reply was lost, so it isn't in t.sets.
         if (!t.isNew && t.savedDate !== saved.date) {
             await writing(saved.sessionId, db.moveSessionSets(saved.sessionId, saved.date));
@@ -1177,6 +1196,7 @@ function onAuth({ user, cantConnect }) {
         // kept: an expired sign-in lands here mid-session, and signing back in
         // should bring back what was typed (Sign Out itself is only on Home,
         // where neither is open).
+        listRequest++;   // an answer still on its way isn't stored
         state.set({ locations: null, exercises: null, recentSessions: null, selectedLocation: '', homeError: null,
                     sessionList: null });
     }
