@@ -584,6 +584,126 @@ async function changedClimb() {
     await back();
 }
 
+// #88: a session reopened during its own save shows what was saved.
+async function reopened() {
+    const message = () => $('.screen__body .empty, .screen__body .error-text')?.textContent || '';
+    /** Goes Home and opens the session again, while whatever is running still runs. */
+    const reopen = async (id) => {
+        location.hash = '#/';
+        await until(() => byText('button', START_CLIMBING));
+        location.hash = `#/session/${id}`;
+        await until(() => location.hash === `#/session/${id}` && !byText('button', START_CLIMBING));
+        await sleep(20);
+    };
+    const shown = () => until(() => $('.rating'), 2000);
+
+    for (const [kind, id, other] of [['climbing', climbing[10], climbing[11]], ['training', training[5], training[6]]]) {
+        for (const fails of [false, true]) {
+            await open(id);
+            const old = row(id).rating;
+            const want = old === 9 ? 8 : 9;
+            rate(want);
+            if (fails) window.__failNext = 'save failed';
+            slowClick(saveBtn());
+            await reopen(id);
+            check(`#88 ${kind}: waits for the save`, /Loading/.test(message()), message());
+            await shown();
+            const now = fails ? old : want;
+            check(`#88 ${kind}: shows the ${fails ? 'stored values after a failed save' : 'saved values'}`, rating() === now, `${rating()}, not ${now}`);
+            type($('textarea'), `after ${fails}`);
+            saveBtn().click();
+            await until(() => byText('button', START_CLIMBING));
+            eq(`#88 ${kind}: a later save keeps them`, [row(id).rating, row(id).notes], [now, `after ${fails}`]);
+            await open(id);
+            rate(1);   // different from both next time
+            saveBtn().click();
+            await until(() => byText('button', START_CLIMBING));
+        }
+
+        // Leaving while it waits: the other session isn't touched.
+        await open(id);
+        rate(6);
+        slowClick(saveBtn());
+        await reopen(id);
+        await open(other);
+        await sleep(SLOW + 50);
+        check(`#88 ${kind}: leaving while it waits`, location.hash === `#/session/${other}` && rating() === row(other).rating, `${location.hash} ${rating()}`);
+
+        // Reopened twice: an edit made once it's shown isn't loaded over.
+        await open(id);
+        slowClick(saveBtn());
+        await reopen(id);
+        await reopen(id);
+        await shown();
+        rate(10);
+        await sleep(100);
+        check(`#88 ${kind}: reopened twice, then edited`, rating() === 10, rating());
+
+        // Deleting.
+        await home();
+        await open(other);
+        byText('button', 'Delete Session').click();
+        slowClick($('.sheet .btn--danger'));
+        await reopen(other);
+        await until(() => /doesn’t exist/.test(message()), 1000);
+        check(`#88 ${kind}: reopened while it's being deleted, it's gone`, /doesn’t exist/.test(message()), message() || $('.topbar').textContent);
+    }
+
+    // A new date, whose sets move in a second step.
+    const day = training[7];
+    await open(day);
+    change($('input[type="date"]'), '2026-08-08');
+    await sleep(20);   // the "Last:" set
+    slowClick(saveBtn());
+    await reopen(day);
+    window.__delayNext = SLOW;   // the next query: moving the sets
+    await until(() => row(day).date === '2026-08-08');
+    await sleep(50);
+    check('#88 training: still waits while the sets move', /Loading/.test(message()) && setsOf(day)[0].date !== '2026-08-08', message());
+    await shown();
+    eq('#88 training: then shows the new date, with the sets moved', [$('input[type="date"]').value, ...new Set(setsOf(day).map(x => x.date))], ['2026-08-08', '2026-08-08']);
+
+    // A set and a climb still being logged: shown, once.
+    await newTraining('Squat');
+    await setEntry(5, 225);
+    slowClick(logSetBtn());
+    await sleep(20);
+    const [s] = window.__queries.slice(-1);
+    check('#88 (data) Log Set is saving the new session', s.table === 'sessions' && s.op === 'upsert', JSON.stringify(s));
+    location.hash = '#/';
+    await until(() => byText('button', START_CLIMBING));
+    await until(() => window.__queries.at(-1).table === 'sessions' && db.sessions.length && /set 1 logged/.test(lastStatus()));
+    const fresh = db.sessions.at(-1).session_id;
+    await open(fresh);
+    rate(5);   // so Log Set saves the session first
+    slowClick(logSetBtn());
+    await reopen(fresh);
+    await shown();
+    eq('#88 a set still being logged is shown once', [$$('.set-row').length, setsOf(fresh).length], [2, 2]);
+
+    const id = climbing[12];
+    await open(id);
+    const n = climbsOf(id).length;
+    await openAddClimb();
+    fillClimb('In flight');
+    slowClick(saveBtn());
+    await reopen(id);
+    await shown();
+    await sleep(50);
+    eq('#88 a climb still being logged is shown once', [$$('.climb-row').length, climbsOf(id).length], [n + 1, n + 1]);
+
+    // A save that doesn't come back: says so instead of loading for good.
+    rate(row(id).rating === 3 ? 4 : 3);
+    const late = rating();
+    slowClick(saveBtn(), 20000);
+    await reopen(id);
+    await until(() => /still saving/.test(message()), 17000);
+    check('#88 a save that takes too long: says so', /still saving/.test(message()), message());
+    byText('button', 'Try again')?.click();
+    await until(() => $('.rating'), 10000);
+    check('#88 and Try again shows the saved values', rating() === late, rating());
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
@@ -593,4 +713,5 @@ finish(async () => {
     await retries();
     await slowSetEdit();
     await changedClimb();
+    await reopened();
 });
