@@ -90,8 +90,19 @@ export function newId(prefix) {
 
 // ---- Auth ----
 
+const toUser = session => (session ? { id: session.user.id, email: session.user.email } : null);
+
 /**
- * Calls `callback(user | null)` with the current user now and on every change
+ * Who's signed in, tried again from scratch: { user, cantConnect }. cantConnect
+ * is true when there's a stored sign-in that can't be renewed right now.
+ */
+export async function getUser() {
+    const { data, error } = await getSignIn();
+    return { user: toUser(data.session), cantConnect: canRenewLater(error) };
+}
+
+/**
+ * Calls `callback({ user, cantConnect })` (see getUser) now and on every change
  * (sign-in, sign-out, token refresh). Returns an unsubscribe function.
  *
  * supabase-js runs this callback while holding its auth lock, so the callback
@@ -99,9 +110,14 @@ export function newId(prefix) {
  * deadlocking.
  */
 export function onAuthChange(callback) {
-    const { data } = sb.auth.onAuthStateChange((_event, session) => {
-        const user = session ? { id: session.user.id, email: session.user.email } : null;
-        setTimeout(() => callback(user), 0);
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
+        setTimeout(async () => {
+            // At startup, no session can also mean no connection. This repeats
+            // what supabase-js just found, so it doesn't wait for the network.
+            const { data: now, error } = event === 'INITIAL_SESSION' && !session
+                ? await sb.auth.getSession() : { data: { session } };
+            callback({ user: toUser(now.session), cantConnect: canRenewLater(error) });
+        }, 0);
     });
     return () => data.subscription.unsubscribe();
 }

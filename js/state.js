@@ -8,6 +8,8 @@ const listeners = new Set();
 let state = {
     authReady: false,          // false until supabase-js reports the stored sign-in
     user: null,                // { id, email } or null
+    cantConnect: false,        // at startup: there's a stored sign-in, but no connection to renew it
+    connecting: false,         // trying that again
     route: { name: 'home', params: {} },
 
     // Login

@@ -128,8 +128,72 @@ async function failedRefresh() {
     await home();
 }
 
+// #76: at startup, no connection isn't the same as signed out.
+async function startup() {
+    /** The app in a frame, started with this stored sign-in. */
+    async function start(token) {
+        $('iframe')?.remove();
+        const frame = document.createElement('iframe');
+        frame.src = `app.html?token=${token}`;
+        document.body.append(frame);
+        await new Promise(r => frame.addEventListener('load', r));
+        const page = {
+            win: frame.contentWindow,
+            text: () => frame.contentDocument.querySelector('#app').textContent,
+            find: (s) => frame.contentDocument.querySelector(s),
+            button: (text) => [...frame.contentDocument.querySelectorAll('button')].find(b => b.textContent === text),
+        };
+        await until(() => !/^Loading/.test(page.text()));
+        await sleep(100);
+        return page;
+    }
+
+    let page = await start('offline');
+    check('#76 no connection: says so, without the login form', /Can’t connect/.test(page.text()) && !page.find('#login-email'), page.text());
+    page.button('Try Again')?.click();
+    check('#76 Try Again shows it’s working', page.button('Connecting…')?.disabled, page.text());
+    await sleep(100);
+    check('#76 still no connection: Try Again comes back', !!page.button('Try Again') && !page.find('#login-email'), page.text());
+    page.win.__token = 'renewable';
+    page.button('Try Again')?.click();
+    await until(() => page.find('.session-row'));
+    check('#76 connection back: Try Again opens the logbook', !!page.find('.session-row'), page.text());
+
+    // supabase-js also tries by itself; when that works the app opens without a tap.
+    page = await start('offline');
+    page.win.__token = 'renewable';
+    page.win.__auth.lastRefreshFailure = null;
+    page.win.__auth.getSession();
+    await until(() => page.find('.session-row'));
+    check('#76 connection back: opens by itself', !!page.find('.session-row'), page.text());
+
+    page = await start('offline');
+    page.win.__token = 'rejected';
+    page.button('Try Again')?.click();
+    await until(() => page.find('#login-email'));
+    check('#76 the sign-in turns out to have ended: login form', !!page.find('#login-email'), page.text());
+
+    for (const token of ['none', 'rejected']) {
+        page = await start(token);
+        check(`#76 really signed out (${token}): login form`, !!page.find('#login-email') && !/connect/.test(page.text()), page.text());
+    }
+    page = await start('renewable');
+    check('#76 expired but renewed: opens as usual', !!page.find('.session-row'), page.text());
+    $('iframe').remove();
+
+    // Losing the connection later, with a session open, never shows the login form.
+    await open(climbing[1]);
+    window.__token = 'offline';
+    await window.__auth.getSession();
+    await sleep(50);
+    check('#76 connection lost later: the session stays open', !onLogin() && !!saveBtn());
+    reconnect();
+    window.__auth.lastRefreshFailure = null;
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await thisDeviceOnly();
     await failedRefresh();
+    await startup();
 });

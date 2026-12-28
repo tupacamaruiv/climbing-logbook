@@ -58,7 +58,7 @@ function content(data, actions) {
     const { list } = data;
     if (list.sessions === null) {
         if (list.error) {
-            return h('div', { class: 'sessions__error' },
+            return h('div', { class: 'load-error' },
                 h('p', { class: 'error-text' }, 'Couldn’t load sessions.'),
                 h('button', { type: 'button', class: 'btn btn--secondary', onClick: actions.retry }, 'Try Again'));
         }

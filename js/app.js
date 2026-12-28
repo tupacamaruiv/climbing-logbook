@@ -12,6 +12,7 @@ import { startingEntry, stepReps, stepWeight, parseWeight, formatWeight } from '
 import { appendPage } from './logic/months.js';
 import { showStatus } from './components/status.js';
 import * as loginScreen from './screens/login.js';
+import * as connectScreen from './screens/connect.js';
 import * as homeScreen from './screens/home.js';
 import * as climbingScreen from './screens/climbing-session.js';
 import * as addClimbScreen from './screens/add-climb.js';
@@ -27,6 +28,11 @@ const LAST_LOCATION_KEY = 'lastLocation';
 
 function render(s) {
     if (!s.authReady) return;   // keep the "Loading…" from index.html until auth is known
+
+    if (!s.user && s.cantConnect) {
+        connectScreen.render(root, { busy: s.connecting }, { retry: reconnect });
+        return;
+    }
 
     if (!s.user) {
         loginScreen.render(root,
@@ -100,6 +106,16 @@ async function signIn(email, password) {
         state.set({ loginError: `Sign-in failed: ${err.message}` });
     } finally {
         state.set({ signingIn: false });
+    }
+}
+
+/** Try Again on the "Can't connect" screen. */
+async function reconnect() {
+    state.set({ connecting: true });
+    try {
+        onAuth(await db.getUser());
+    } finally {
+        state.set({ connecting: false });
     }
 }
 
@@ -1038,10 +1054,11 @@ router.start((route) => {
 
 state.subscribe(render);
 
-db.onAuthChange((user) => {
+function onAuth({ user, cantConnect }) {
     const s = state.get();
     const wasSignedIn = !!s.user;
-    state.set({ authReady: true, user });
+    if (cantConnect && wasSignedIn) return;   // connected in the meantime
+    state.set({ authReady: true, user, cantConnect });
     if (user && !wasSignedIn) {
         state.set({ loginError: null });
         loadFor(state.get().route);
@@ -1054,4 +1071,6 @@ db.onAuthChange((user) => {
         state.set({ locations: null, exercises: null, recentSessions: null, selectedLocation: '', homeError: null,
                     sessionList: null });
     }
-});
+}
+
+db.onAuthChange(onAuth);
