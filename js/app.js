@@ -124,10 +124,18 @@ async function reconnect() {
 
 // ---- Home ----
 
+/** The location chosen last on this device, or '' if there's none or it's no longer active. */
+function lastLocation() {
+    const { locations } = state.get();
+    const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
+    return !locations || locations.includes(last) ? last : '';   // not loaded yet: loadLocations checks it
+}
+
 const homeActions = {
     selectLocation(name) {
         state.set({ selectedLocation: name });
         if (name) localStorage.setItem(LAST_LOCATION_KEY, name);
+        else localStorage.removeItem(LAST_LOCATION_KEY);
     },
     startClimbing: () => router.go('newClimbing'),
     startTraining: () => router.go('newTraining'),
@@ -1055,8 +1063,7 @@ async function loadHome() {
     loadRecentSessions();
     await loadLocations();
     const { locations, selectedLocation } = state.get();
-    const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
-    if (!selectedLocation && locations?.includes(last)) state.set({ selectedLocation: last });
+    if (locations && !selectedLocation) state.set({ selectedLocation: lastLocation() });
 }
 
 let recentRequest = 0;   // a newer request makes older answers stale
@@ -1077,7 +1084,11 @@ async function loadLocations() {
     if (state.get().locations !== null) return;
     state.set({ locationsError: null });
     try {
-        state.set({ locations: await db.getLocations() });
+        const locations = await db.getLocations();
+        state.set({ locations });
+        // A new session may have started with the last location before this list could tell it's no longer active.
+        const c = state.get().climbing;
+        if (c?.isNew && c.location && !locations.includes(c.location)) updateClimbing({ location: null });
     } catch (err) {
         handleDbError(err);
         state.set({ locationsError: err.message });
@@ -1121,10 +1132,8 @@ function enterPatch(route, prev) {
         }
         case 'newTraining':
             return { training: newTrainingDraft(), climbing: null };
-        case 'newClimbing': {
-            const last = localStorage.getItem(LAST_LOCATION_KEY) || '';
-            return { climbing: newClimbingDraft(s.selectedLocation || last), training: null };
-        }
+        case 'newClimbing':
+            return { climbing: newClimbingDraft(s.selectedLocation || lastLocation()), training: null };
         case 'session':
             // Coming back from Add Climb keeps the session as it is on screen, unsaved edits included.
             if (s.training?.sessionId === id || s.climbing?.sessionId === id) return {};
