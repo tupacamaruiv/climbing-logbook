@@ -1,0 +1,113 @@
+// Loads that fail or arrive late, damaged links, and scripts that can't be
+// downloaded. Each block names its GitHub issue.
+import { check, eq, sleep, until, $, $$, byText, finish } from './helpers.js';
+
+const db = window.__db;
+window.confirm = () => true;
+
+const climbsOf = (id) => db.climbs.filter(c => c.session_id === id);
+const climbing = db.sessions.filter(s => s.session_type === 'climbing' && climbsOf(s.session_id).length >= 2).map(s => s.session_id);
+const training = db.sessions.filter(s => s.session_type === 'training').map(s => s.session_id);
+const row = (id) => db.sessions.find(s => s.session_id === id);
+
+const saveBtn = () => $('.bottom-bar .btn--bar');
+const rating = () => Number($('.rating__btn--on')?.textContent) || null;
+const climbNameField = () => $('#climb-name')?.value;
+const tryAgain = () => $$('button').find(b => /^Try again$/i.test(b.textContent));
+const onLogin = () => !!$('#login-email');
+const lastStatus = () => $('#status').textContent;
+const clear = () => $('#status').replaceChildren();
+const text = () => $('#app').textContent;
+const climbHash = (c) => `#/session/${c.session_id}/climb/${c.climb_id}`;
+
+async function home() {
+    location.hash = '#/';
+    await until(() => byText('button', 'Start Climbing Session'));
+    await sleep(50);   // let Home's own queries finish
+    clear();
+}
+/** Goes to an address and holds the first query it sends; with `fails`, that query fails once released. */
+async function openHeld(hash, { fails = false } = {}) {
+    window.__release = null;
+    window.__holdNext = true;
+    if (fails) window.__failNext = 'offline';
+    location.hash = hash;
+    await until(() => window.__release);
+    return window.__release;
+}
+async function signIn() {
+    $('#login-email').value = 'test@example.com';
+    $('#login-password').value = 'made-up';
+    $('button[type="submit"]').click();
+    await until(() => !onLogin());
+    await sleep(100);
+}
+
+/** The app in a frame. change: edits its HTML first; it can then only show that it failed to start. */
+async function frame({ hash = '', query = '', change = null }) {
+    $('iframe')?.remove();
+    const el = document.createElement('iframe');
+    if (change) el.srcdoc = change(await (await fetch('app.html')).text());
+    else el.src = `app.html${query}${hash}`;
+    document.body.append(el);
+    await new Promise(r => el.addEventListener('load', r));
+    const app = () => el.contentDocument.querySelector('#app');
+    return {
+        text: () => app().textContent,
+        find: (s) => el.contentDocument.querySelector(s),
+        button: (label) => [...app().querySelectorAll('button')].find(b => b.textContent === label),
+    };
+}
+
+// #64: a load that fails late never touches what's on screen by then.
+async function lateFailure() {
+    const [a, b] = climbing;
+    const [climbA, climbB] = [climbsOf(a)[0], climbsOf(b)[1]];
+    for (const [what, first, second, shown] of [
+        ['session', `#/session/${a}`, `#/session/${b}`, () => !!saveBtn() && rating() === row(b).rating],
+        ['same session again', `#/session/${a}`, `#/session/${a}`, () => !!saveBtn() && rating() === row(a).rating],
+        ['training session', `#/session/${a}`, `#/session/${training[1]}`, () => !!$('.training') && rating() === row(training[1]).rating],
+        ['climb', climbHash(climbA), climbHash(climbB), () => climbNameField() === climbB.boulder_name],
+        ['same climb again', climbHash(climbA), climbHash(climbA), () => climbNameField() === climbA.boulder_name],
+    ]) {
+        // It fails after the second one loaded.
+        await home();
+        let fail = await openHeld(first, { fails: true });
+        await home();
+        location.hash = second;
+        await until(shown);
+        fail();
+        await sleep(50);
+        check(`#64 ${what}: a late failure leaves it as it is`, shown() && !lastStatus(), `${text()} | ${lastStatus()}`);
+
+        // It fails while the second one is still loading.
+        await home();
+        fail = await openHeld(first, { fails: true });
+        await home();
+        const load = await openHeld(second);
+        fail();
+        await sleep(50);
+        check(`#64 ${what}: a late failure doesn’t stop its loading`, /Loading/.test(text()) && !tryAgain(), text());
+        load();
+        await until(shown);
+        check(`#64 ${what}: and it opens`, shown(), text());
+    }
+
+    // An answer from before signing out doesn't replace what was typed after signing back in.
+    await home();
+    const late = await openHeld(`#/session/${a}`);
+    window.__auth.signOut();
+    await until(onLogin);
+    await signIn();
+    await until(saveBtn);
+    const other = row(a).rating === 10 ? 9 : row(a).rating + 1;
+    $$('.rating__btn')[other - 1].click();
+    late();
+    await sleep(50);
+    eq('#64 a late answer doesn’t undo a change made since', rating(), other);
+}
+
+finish(async () => {
+    await until(() => byText('button', 'Start Climbing Session'));
+    await lateFailure();
+});

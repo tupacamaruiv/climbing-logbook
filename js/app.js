@@ -387,18 +387,22 @@ async function writesDone(sessionId) {
 // before its save finishes picks up here, not from the values it had before.
 const savingEdits = new Map();
 
+let sessionRequest = 0;   // a newer request makes older answers stale
+
 async function loadSession(sessionId) {
+    const token = ++sessionRequest;
     updateClimbing({ loading: true, loadError: null });
     const key = state.get().climbing?.key;
+    const stale = () => token !== sessionRequest || !openDraft(key);   // moved on meanwhile, or loading again
     const ready = await writesDone(sessionId);
-    if (!openDraft(key)) return;   // moved on meanwhile
+    if (stale()) return;
     if (!ready) {
         patchDraft(key, { loading: false, loadError: 'This session is still saving. Check your signal and try again.' });
         return;
     }
     try {
         const session = await db.getSession(sessionId);
-        if (state.get().climbing?.sessionId !== sessionId) return;   // moved on meanwhile
+        if (stale()) return;
         if (!session) {
             updateClimbing({ loading: false, notFound: true });
             return;
@@ -416,6 +420,7 @@ async function loadSession(sessionId) {
             isNew: false, loading: false, dirty: false, saving: false,
         });
     } catch (err) {
+        if (stale()) return;
         handleDbError(err);
         updateClimbing({ loading: false, loadError: err.message });
     }
@@ -947,17 +952,22 @@ function leaveClimbForm() {
     router.leave('session', { sessionId });
 }
 
+let climbRequest = 0;   // a newer request makes older answers stale
+
 async function loadClimb(sessionId, climbId) {
+    const token = ++climbRequest;
+    const { key } = state.get().addClimb;
+    const stale = () => token !== climbRequest || !onClimbForm(key);   // as in loadSession
     try {
         const climb = await db.getClimb(climbId);
-        const f = state.get().addClimb;
-        if (!f || f.climbId !== climbId) return;   // moved on meanwhile
+        if (stale()) return;
         if (!climb || climb.sessionId !== sessionId) {
             updateForm({ loading: false, notFound: true });
             return;
         }
         state.set({ addClimb: climbForm(sessionId, climb) });
     } catch (err) {
+        if (stale()) return;
         handleDbError(err);
         updateForm({ loading: false, loadError: err.message });
     }
