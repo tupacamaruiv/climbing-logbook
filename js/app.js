@@ -322,6 +322,10 @@ async function writesDone(sessionId) {
     return !running().length;
 }
 
+// Climb forms and set edits being saved, by climb or set ID. Opening one again
+// before its save finishes picks up here, not from the values it had before.
+const savingEdits = new Map();
+
 async function loadSession(sessionId) {
     updateClimbing({ loading: true, loadError: null });
     const key = state.get().climbing?.key;
@@ -712,7 +716,7 @@ const trainingActions = {
         if (!set) return;
         updateTraining({
             open: set.exercise,
-            editing: { key: Symbol('edit'), trainingId, reps: set.reps ?? null, weight: formatWeight(set.weight), saving: false },
+            editing: savingEdits.get(trainingId) || { key: Symbol('edit'), trainingId, reps: set.reps ?? null, weight: formatWeight(set.weight), saving: false },
         });
     },
     async doneEdit() {
@@ -727,14 +731,16 @@ const trainingActions = {
             showStatus(problem, 'error');
             return;
         }
-        updateTraining({ editing: { ...e, saving: true } });
+        const sending = { ...e, saving: true };
+        savingEdits.set(e.trainingId, sending);
+        updateTraining({ editing: sending });
         try {
             const saved = await writing(t.sessionId, db.updateSet({ trainingId: e.trainingId, ...values }));
             const now = openDraft(t.key);
             showStatus('Set saved');
             if (!now) return;
             const sets = now.sets.map(x => (x.trainingId === saved.trainingId ? saved : x));
-            // By now this edit may be closed, with another exercise or edit open: leave that alone.
+            // By now this edit may be closed, with another exercise or set open: leave that alone.
             // If its values were changed while it was saving, it stays open with them.
             const mine = now.editing?.key === e.key;
             const changed = mine && (now.editing.reps !== e.reps || now.editing.weight !== e.weight);
@@ -746,6 +752,8 @@ const trainingActions = {
             const now = openDraft(t.key);
             if (now?.editing?.key === e.key) patchDraft(t.key, { editing: { ...now.editing, saving: false } });
             handleDbError(err);
+        } finally {
+            savingEdits.delete(e.trainingId);
         }
     },
     askDeleteSet: () => updateTraining({ confirmingDelete: state.get().training.editing?.trainingId || null }),
@@ -927,6 +935,7 @@ const addClimbActions = {
             return;
         }
         updateForm({ saving: true });
+        if (editing) savingEdits.set(f.climbId, state.get().addClimb);
         try {
             const saved = await writing(f.sessionId, editing ? db.updateClimb(climb) : db.addClimb(climb));
             patchSessionClimbs(saved.sessionId, list => (editing
@@ -935,6 +944,8 @@ const addClimbActions = {
         } catch (err) {
             if (onClimbForm(f.key)) updateForm({ saving: false });
             handleDbError(err);
+        } finally {
+            savingEdits.delete(f.climbId);
         }
     },
     askDelete: () => updateForm({ confirmingDelete: true }),
@@ -1045,6 +1056,8 @@ function enterPatch(route, prev) {
             const climbId = route.params.climbId;
             // A new climb that was just logged, with its form still open (finishClimb).
             if (prev.name === 'addClimb' && s.addClimb?.climbId === climbId) return {};
+            const saving = savingEdits.get(climbId);
+            if (saving?.sessionId === id) return { addClimb: { ...saving, returnBack: fromSession } };
             const climb = s.climbing?.sessionId === id && !s.climbing.loading
                 ? s.climbing.climbs.find(c => c.climbId === climbId) : null;
             if (climb) return { addClimb: climbForm(id, climb, fromSession) };

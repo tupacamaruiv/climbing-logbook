@@ -2,6 +2,8 @@
 // Data comes from window.__seed ({ sessions, climbs, training, locations, exercises }).
 // Logs writes to window.__writes and every query to window.__queries.
 // window.__failNext = 'message' makes the next query fail; window.__delayNext = ms delays it.
+// window.__holdNext = true makes the next query wait for window.__release(). Use it around history.back():
+// the test browser's clock can skip ahead during one, so a delay may already be over.
 // window.__denyDelete = true makes deletes match nothing, which isn't an error (as with row-level security).
 // window.__loseReplyNext = true makes the next query run but report a dropped connection.
 //
@@ -54,7 +56,8 @@ class Query {
         const delay = window.__delayNext || 0; window.__delayNext = 0;
         const message = window.__failNext; window.__failNext = null;
         const loseReply = window.__loseReplyNext; window.__loseReplyNext = false;
-        await new Promise(r => setTimeout(r, delay || 5));
+        const hold = window.__holdNext; window.__holdNext = false;
+        await new Promise(r => (hold ? (window.__release = r) : setTimeout(r, delay || 5)));
         if (message) return { data: null, error: { message } };
         const reply = this.answer(visitor);
         return loseReply ? { data: null, error: { message: 'TypeError: Failed to fetch', code: '' } } : reply;
