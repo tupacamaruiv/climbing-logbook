@@ -341,6 +341,26 @@ async function retries() {
         eq(`#53 ${kind} session: one row, latest values`, [db.sessions.length - count, s.rating, s.date], [1, 6, '2026-10-10']);
     }
 
+    // An expired sign-in keeps the draft and its ID.
+    await newClimbing();
+    const before = db.sessions.length;
+    clear();
+    window.__loseReplyNext = true;
+    saveBtn().click();
+    await lost();
+    rate(4);
+    window.__failNext = 'JWT expired';
+    saveBtn().click();
+    await until(() => $('input[type="password"]'));
+    type($('input[type="email"]'), 'test@example.com');
+    type($('input[type="password"]'), 'made-up');
+    $('button[type="submit"]').click();
+    await until(() => addClimbBtn());
+    check('#53 expired sign-in: the draft is kept', location.hash === '#/climbing/new' && rating() === 4, `${location.hash} ${rating()}`);
+    saveBtn().click();
+    await until(() => byText('button', START_CLIMBING));
+    eq('#53 expired sign-in: still one row, latest values', [db.sessions.length - before, db.sessions.at(-1).rating], [1, 4]);
+
     // A climb.
     const id = climbing[8];
     await open(id);
