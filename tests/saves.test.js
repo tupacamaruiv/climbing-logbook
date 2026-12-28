@@ -322,10 +322,94 @@ async function rightExercise() {
     }
 }
 
+// #53: retrying after a lost reply leaves one row, with the latest values.
+async function retries() {
+    const lost = () => until(() => /Failed to fetch/.test(lastStatus()));
+
+    for (const [kind, start] of [['climbing', newClimbing], ['training', () => newTraining('Squat')]]) {
+        await start();
+        const count = db.sessions.length;
+        clear();
+        window.__loseReplyNext = true;
+        saveBtn().click();
+        await lost();
+        rate(6);
+        change($('input[type="date"]'), '2026-10-10');
+        saveBtn().click();
+        await until(() => byText('button', START_CLIMBING));
+        const s = db.sessions.at(-1);
+        eq(`#53 ${kind} session: one row, latest values`, [db.sessions.length - count, s.rating, s.date], [1, 6, '2026-10-10']);
+    }
+
+    // A climb.
+    const id = climbing[8];
+    await open(id);
+    const climbs = climbsOf(id).length;
+    await openAddClimb();
+    fillClimb('First name');
+    clear();
+    window.__loseReplyNext = true;
+    saveBtn().click();
+    await lost();
+    type($('#climb-name'), 'Second name');
+    saveBtn().click();
+    await until(() => location.hash === `#/session/${id}` && $('.climb-row'));
+    eq('#53 climb: one row, latest values', [climbsOf(id).length - climbs, climbsOf(id).at(-1).boulder_name], [1, 'Second name']);
+    check('#53 climb: listed once', $$('.climb-row').length === climbs + 1, $$('.climb-row').length);
+    await openAddClimb();
+    fillClimb('Second name');
+    saveBtn().click();
+    await until(() => location.hash === `#/session/${id}` && $$('.climb-row').length === climbs + 2);
+    check('#53 the same climb logged again is a second row', climbsOf(id).length === climbs + 2, climbsOf(id).length);
+
+    // A set, with another exercise logged before the retry.
+    await newTraining('Squat', 'Bench Press');
+    await setEntry(5, 225);
+    logSetBtn().click();
+    await until(() => /Squat: set 1 logged/.test(lastStatus()));
+    const sid = db.sessions.at(-1).session_id;
+    const logged = () => setsOf(sid).map(x => [x.exercise, x.reps, x.weight]);
+    clear();
+    window.__loseReplyNext = true;
+    logSetBtn().click();
+    await lost();
+    exerciseRow('Bench Press').click();
+    await setEntry(8, 135);
+    logSetBtn().click();
+    await until(() => /Bench Press: set 1 logged/.test(lastStatus()));
+    exerciseRow('Squat').click();
+    await setEntry(6, 230);
+    logSetBtn().click();
+    await until(() => /Squat: set 2 logged/.test(lastStatus()));
+    eq('#53 set: one row per set, latest values', logged(), [['Squat', 5, 225], ['Squat', 6, 230], ['Bench Press', 8, 135]]);
+    logSetBtn().click();
+    await until(() => /Squat: set 3 logged/.test(lastStatus()));
+    eq('#53 an identical set on purpose is a new row', logged().filter(x => x[0] === 'Squat'), [['Squat', 5, 225], ['Squat', 6, 230], ['Squat', 6, 230]]);
+
+    // A set whose reply was lost still follows its session to a new date.
+    await newTraining('Squat');
+    saveBtn().click();
+    await until(() => byText('button', START_CLIMBING));
+    const day = db.sessions.at(-1).session_id;
+    location.hash = `#/session/${day}`;
+    await until(() => $('.training__add select:not([disabled])'));
+    await addExercise('Squat');
+    await setEntry(5, 225);
+    clear();
+    window.__loseReplyNext = true;
+    logSetBtn().click();
+    await lost();
+    change($('input[type="date"]'), '2026-09-09');
+    saveBtn().click();
+    await until(() => byText('button', START_CLIMBING));
+    eq('#53 set with a lost reply: moves with its session’s date', setsOf(day).map(x => x.date), ['2026-09-09']);
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await otherSession();
     await leftTheScreen();
     await changedMeanwhile();
     await rightExercise();
+    await retries();
 });
