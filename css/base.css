@@ -63,3 +63,4 @@ a:hover { color: var(--ink-hover); }
     color: var(--muted);
     text-align: center;
 }
+.boot .btn { margin-top: 12px; }

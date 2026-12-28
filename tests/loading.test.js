@@ -161,9 +161,38 @@ async function afterSigningIn() {
     await home();
 }
 
+// #82: a script that can't be downloaded says so, with a Reload button.
+async function failedScript() {
+    const map = (edit) => (html) => html.replace(/(<script type="importmap">)(.*?)(<\/script>)/s, (_, open, json, close) => {
+        const data = JSON.parse(json);
+        edit(data);
+        return open + JSON.stringify(data) + close;
+    });
+    for (const [what, change] of [
+        ['app.js', (html) => html.replace(/src="js\/app\.js[^"]*"/, 'src="js/missing.js"')],
+        ['one of its modules', map(d => { d.imports['./js/logic/grades.js'] = './js/missing.js'; })],
+        ['supabase-js', map(d => { d.imports['@supabase/supabase-js'] = './js/missing.js'; })],
+        ['a file with the wrong hash', map(d => {
+            const file = './js/state.js?wrong-hash';   // its own address: the browser remembers that it failed
+            d.imports['./js/state.js'] = file;
+            d.integrity = { [file]: `sha384-${'A'.repeat(64)}` };
+        })],
+    ]) {
+        const page = await frame({ change });
+        await until(() => page.button('Reload'), 1000);
+        check(`#82 ${what}: says it couldn’t load`, /Couldn’t load/.test(page.text()) && !/Loading/.test(page.text()), page.text());
+        check(`#82 ${what}: offers Reload`, !!page.button('Reload'), page.text());
+    }
+    const page = await frame({});
+    await until(() => page.button('Start Climbing Session'), 1000);
+    check('#82 nothing missing: starts as usual', !!page.button('Start Climbing Session') && !page.button('Reload'), page.text());
+    $('iframe').remove();
+}
+
 finish(async () => {
     await until(() => byText('button', 'Start Climbing Session'));
     await lateFailure();
     await damagedLink();
     await afterSigningIn();
+    await failedScript();
 });

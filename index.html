@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/base.css?v=f1fc4b1c">
+    <link rel="stylesheet" href="css/base.css?v=8deb6f77">
     <link rel="stylesheet" href="css/components.css?v=702a02e6">
     <link rel="stylesheet" href="css/screens.css?v=11bf3206">
     <!--
@@ -65,7 +65,17 @@
         }
     }
     </script>
-    <script type="module" src="js/app.js?v=850cce34"></script>
+    <script>
+        // When app.js or a file it needs can't be downloaded, none of the app's code runs, so this is here.
+        function loadFailed() {
+            document.getElementById('app').innerHTML = `
+                <div class="boot">
+                    <p class="error-text" role="alert">Couldn’t load the app. Check your signal and try again.</p>
+                    <button type="button" class="btn btn--secondary" onclick="location.reload()">Reload</button>
+                </div>`;
+        }
+    </script>
+    <script type="module" src="js/app.js?v=850cce34" onerror="loadFailed()"></script>
 </head>
 <body>
     <main id="app" class="app"><p class="boot">Loading…</p></main>
