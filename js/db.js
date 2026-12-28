@@ -76,8 +76,9 @@ export async function signIn(email, password) {
     if (error) throw new DbError(error.message, { code: error.code || null });
 }
 
+/** Signs out this device only; supabase-js would sign out every device by default. */
 export async function signOut() {
-    const { error } = await sb.auth.signOut();
+    const { error } = await sb.auth.signOut({ scope: 'local' });
     if (error) fail(error, 'Sign out failed');
 }
 
