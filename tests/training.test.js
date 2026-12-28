@@ -1,0 +1,155 @@
+// Training sessions: moving sets to a new date, set edits and the next set's
+// steppers. Each block names its GitHub issue.
+import { check, eq, sleep, until, $, $$, byText, finish } from './helpers.js';
+
+const db = window.__db;
+
+let asked = 0, answer = true;
+window.confirm = () => { asked++; return answer; };
+
+const saveBtn = () => $('.bottom-bar .btn--bar');
+const logSetBtn = () => $('.training__log');
+const doneBtn = () => byText('.set-edit button', 'Done');
+const row = (id) => db.sessions.find(s => s.session_id === id);
+const setsOf = (id) => db.training.filter(t => t.session_id === id);
+const setDates = (id) => [...new Set(setsOf(id).map(t => t.date))];
+const lastStatus = () => $('#status').textContent;
+const clear = () => $('#status').replaceChildren();
+const openName = () => $('.training__name')?.textContent;
+const reps = (box = '.training__entry') => $(`${box} span.stepper__value`)?.textContent;
+/** The next set's reps and weight, as shown. */
+const nextSet = () => [reps(), $('#weight-entry')?.value];
+const minus = (target) => $(`${target === 'entry' ? '.training__entry' : '.set-edit'} [aria-label="1 lb less"]`);
+const moves = () => window.__writes.filter(w => w.table === 'training' && w.op === 'update' && w.patch.date).length;
+const training = db.sessions.filter(s => s.session_type === 'training' && setsOf(s.session_id).length >= 2).map(s => s.session_id);
+
+function change(el, value) {
+    el.value = value;
+    el.dispatchEvent(new Event('change'));
+}
+function type(el, text) {
+    el.value = text;
+    el.dispatchEvent(new Event('input'));
+}
+
+async function home() {
+    location.hash = '#/';
+    await until(() => byText('button', 'Start Training Session'));
+    await sleep(50);   // let Home's own queries finish
+    clear();
+}
+async function open(id) {
+    location.hash = `#/session/${id}`;
+    await until(() => location.hash === `#/session/${id}` && $('.training'));
+    await sleep(50);
+}
+async function setDate(date) {
+    change($('input[type="date"]'), date);
+    await sleep(50);   // its "Last:" set
+}
+async function save() {
+    clear();
+    saveBtn().click();
+    await until(() => lastStatus() && !byText('.bottom-bar button', 'Saving…'));
+    await sleep(50);
+}
+/** Makes the query after the next one fail: the save works, then moving its sets doesn't. */
+async function saveWithoutMove({ replyLost = false } = {}) {
+    window.__release = null;
+    window.__holdNext = true;
+    clear();
+    saveBtn().click();
+    await until(() => window.__release);
+    if (replyLost) window.__loseReplyNext = true;
+    else window.__failNext = 'offline';
+    window.__release();
+    await until(() => /offline|Failed to fetch/.test(lastStatus()));
+    await sleep(50);
+}
+async function addExercise(name) {
+    change($('.training__add select'), name);
+    await until(() => openName() === name);
+    await sleep(50);   // its "Last:" set
+}
+async function newTraining(name) {
+    await home();
+    byText('button', 'Start Training Session').click();
+    await until(() => location.hash === '#/training/new' && $('.training__add select:not([disabled])'));
+    await addExercise(name);
+}
+async function setEntry(count, weight, target = 'entry') {
+    const box = target === 'entry' ? '.training__entry' : '.set-edit';
+    const value = () => Number(reps(box)) || 0;
+    while (value() !== count) $(`${box} [aria-label="${value() < count ? 'More' : 'Fewer'} reps"]`).click();
+    type($(`#weight-${target}`), String(weight));
+}
+async function logSet(count, weight) {
+    if (count) await setEntry(count, weight);
+    clear();
+    logSetBtn().click();
+    await until(() => /logged/.test(lastStatus()));
+}
+async function done() {
+    doneBtn().click();
+    await until(() => !$('.set-edit'));
+}
+async function deleteFirstSet() {
+    $('.set-row').click();
+    byText('.set-edit button', 'Delete Set').click();
+    await until(() => $('.sheet .btn--danger'));
+    clear();
+    $('.sheet .btn--danger').click();
+    await until(() => /Set deleted/.test(lastStatus()));
+}
+
+// #56: sets left on the old date by a failed move are moved by the next save.
+async function failedMove() {
+    // After leaving and opening it again.
+    let id = training[0], old = row(id).date;
+    await open(id);
+    await setDate('2025-03-03');
+    await saveWithoutMove();
+    eq('#56 (setup) the session moved, its sets did not', [row(id).date, setDates(id)], ['2025-03-03', [old]]);
+    await home();
+    await open(id);
+    await save();
+    eq('#56 opened again and saved: the sets are moved', setDates(id), ['2025-03-03']);
+
+    // If the repair fails too, the session counts as unsaved, and Log Set still works.
+    id = training[1]; old = row(id).date;
+    await open(id);
+    await setDate('2025-04-04');
+    await saveWithoutMove();
+    await home();
+    await open(id);
+    await saveWithoutMove();
+    asked = 0; answer = false;
+    $('.topbar__back').click();
+    await sleep(50);
+    check('#56 a failed repair: leaving asks first', asked === 1 && location.hash === `#/session/${id}`, `${asked} ${location.hash}`);
+    answer = true;
+    await logSet();
+    eq('#56 a failed repair: Log Set repairs it', setDates(id), ['2025-04-04']);
+
+    // The sets moved but the reply was lost, then the old date was chosen again.
+    await home();
+    id = training[2]; old = row(id).date;
+    await open(id);
+    await setDate('2025-05-05');
+    await saveWithoutMove({ replyLost: true });
+    eq('#56 (setup) the sets moved', setDates(id), ['2025-05-05']);
+    await setDate(old);
+    await save();
+    eq('#56 back to the old date after a lost reply: the sets follow', [row(id).date, setDates(id)], [old, [old]]);
+
+    // Nothing to move: nothing is sent.
+    await home();
+    await open(training[3]);
+    const before = moves();
+    await save();
+    eq('#56 same date: no move is sent', moves() - before, 0);
+}
+
+finish(async () => {
+    await failedMove();
+});

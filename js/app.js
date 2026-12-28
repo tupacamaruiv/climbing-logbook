@@ -624,7 +624,10 @@ async function saveTraining() {
     try {
         const saved = await writingSession(t.sessionId, t.isNew ? db.createSession(session) : db.updateSession(session));
         // Every set keeps its session's date, including one whose reply was lost, so it isn't in t.sets.
-        if (!t.isNew && t.savedDate !== saved.date) {
+        // The sets' own dates count too: an earlier move may have failed before the session was closed.
+        if (!t.isNew && (t.savedDate !== saved.date || t.sets.some(x => x.date !== saved.date))) {
+            // Until the move is confirmed, the sets may be on either date, so the next save has to move them.
+            patchDraft(t.key, { savedDate: null, dirty: true }, { quiet: true });
             await writing(saved.sessionId, db.moveSessionSets(saved.sessionId, saved.date));
             const now = openDraft(t.key);
             if (now) patchDraft(t.key, { sets: now.sets.map(x => ({ ...x, date: saved.date })) }, { quiet: true });
