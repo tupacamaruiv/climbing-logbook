@@ -12,6 +12,8 @@
 //   'renewable' expired; refreshing it works
 //   'offline'   expired; refreshing it fails on the network, and the sign-in stays stored
 //   'rejected'  expired; the server refuses to refresh it, and the sign-in is removed
+// window.__signOutOffline = true: the token is valid, but the server can't be told about a sign-out.
+// The sign-in is removed all the same, and the error is still returned.
 // A page starts signed in and valid, or as in its address: ?token=offline, or ?token=none.
 // Like the real one, a query without a sign-in is still sent, as a visitor: it
 // finds no rows and reports no error. __queries marks those with visitor: true.
@@ -177,9 +179,9 @@ const auth = {
     async signOut({ scope = 'global' } = {}) {
         window.__signOuts.push(scope);
         const { error } = await auth.getSession();
-        if (error) return { error };   // the sign-in stays stored
+        if (error) return { error };   // if it can't be renewed for now, the sign-in stays stored
         removeSession();
-        return { error: null };
+        return { error: window.__signOutOffline ? authError('AuthRetryableFetchError', 'Failed to fetch') : null };
     },
 };
 window.__auth = auth;

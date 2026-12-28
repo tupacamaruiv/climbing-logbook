@@ -43,8 +43,12 @@ function fail(error, what) {
  * lastRefreshFailure is private to supabase-js: check it when updating the version.
  */
 function getSignIn() {
-    if (navigator.onLine) sb.auth.lastRefreshFailure = null;
+    forgetFailedRenewal();
     return sb.auth.getSession();
+}
+
+function forgetFailedRenewal() {
+    if (navigator.onLine) sb.auth.lastRefreshFailure = null;
 }
 
 /**
@@ -127,10 +131,19 @@ export async function signIn(email, password) {
     if (error) throw new DbError(error.message, { code: error.code || null });
 }
 
-/** Signs out this device only; supabase-js would sign out every device by default. */
+/**
+ * Signs out this device only; supabase-js would sign out every device by default.
+ * It tells the server too. Without a connection that's an error, whether or not
+ * the sign-in was removed from this device, so what counts is whether it's still here.
+ */
 export async function signOut() {
+    forgetFailedRenewal();
     const { error } = await sb.auth.signOut({ scope: 'local' });
-    if (error) fail(error, 'Sign out failed');
+    if (!error) return;
+    const { data, error: renewal } = await sb.auth.getSession();
+    if (data.session || canRenewLater(renewal)) {
+        throw new DbError('Can’t connect, so you’re still signed in. Check your signal and try again.');
+    }
 }
 
 // ---- Reads ----

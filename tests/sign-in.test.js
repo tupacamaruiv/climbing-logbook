@@ -314,6 +314,41 @@ async function retryLoads() {
     }
 }
 
+// #91: without a connection, the message matches whether this device was signed out.
+async function signOutOffline() {
+    const signOut = async () => {
+        clear();
+        byText('button', 'Sign Out').click();
+        await until(lastStatus);
+        await sleep(50);
+    };
+
+    // The sign-in still works: supabase-js removes it, but reports an error.
+    await home();
+    window.__signOutOffline = true;
+    await signOut();
+    check('#91 valid sign-in: signed out, and says so', onLogin() && lastStatus() === 'Signed out', lastStatus());
+    window.__signOutOffline = false;
+    await signIn();
+
+    // It has expired and can't be renewed: supabase-js keeps it.
+    await home();
+    window.__token = 'offline';
+    await signOut();
+    check('#91 expired sign-in: still signed in, and says so', !onLogin() && /Can’t connect.*still signed in/.test(lastStatus()), lastStatus());
+    reconnect();
+    await signOut();
+    check('#91 connection back: Sign Out works right away', onLogin() && lastStatus() === 'Signed out', lastStatus());
+    await signIn();
+
+    // The server says it has ended: it's gone from this device.
+    await home();
+    window.__token = 'rejected';
+    await signOut();
+    check('#91 a sign-in that has ended: signed out, and says so', onLogin() && lastStatus() === 'Signed out', lastStatus());
+    await signIn();
+}
+
 finish(async () => {
     await until(() => byText('button', START_CLIMBING));
     await thisDeviceOnly();
@@ -321,4 +356,5 @@ finish(async () => {
     await startup();
     await deletes();
     await retryLoads();
+    await signOutOffline();
 });

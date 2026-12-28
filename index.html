@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/base.css?v=f1fc4b1c">
+    <link rel="stylesheet" href="css/base.css?v=8deb6f77">
     <link rel="stylesheet" href="css/components.css?v=702a02e6">
     <link rel="stylesheet" href="css/screens.css?v=11bf3206">
     <!--
@@ -34,7 +34,7 @@
             "./js/components/status.js": "./js/components/status.js?v=74c55ee3",
             "./js/components/stepper.js": "./js/components/stepper.js?v=c0d4d77f",
             "./js/components/topbar.js": "./js/components/topbar.js?v=9d2443d7",
-            "./js/db.js": "./js/db.js?v=336a00d7",
+            "./js/db.js": "./js/db.js?v=00624ee0",
             "./js/dom.js": "./js/dom.js?v=ec31eee4",
             "./js/fields.js": "./js/fields.js?v=d98e9d98",
             "./js/logic/format.js": "./js/logic/format.js?v=60975cc8",
@@ -42,8 +42,8 @@
             "./js/logic/months.js": "./js/logic/months.js?v=d662fbca",
             "./js/logic/notes.js": "./js/logic/notes.js?v=cfc9df80",
             "./js/logic/steppers.js": "./js/logic/steppers.js?v=04aec423",
-            "./js/router.js": "./js/router.js?v=546eeb16",
-            "./js/screens/add-climb.js": "./js/screens/add-climb.js?v=73ac298d",
+            "./js/router.js": "./js/router.js?v=d6041ece",
+            "./js/screens/add-climb.js": "./js/screens/add-climb.js?v=47056789",
             "./js/screens/climbing-session.js": "./js/screens/climbing-session.js?v=2314f9f2",
             "./js/screens/connect.js": "./js/screens/connect.js?v=14a2fea8",
             "./js/screens/home.js": "./js/screens/home.js?v=669516e8",
@@ -65,7 +65,17 @@
         }
     }
     </script>
-    <script type="module" src="js/app.js?v=d74869c0"></script>
+    <script>
+        // When app.js or a file it needs can't be downloaded, none of the app's code runs, so this is here.
+        function loadFailed() {
+            document.getElementById('app').innerHTML = `
+                <div class="boot">
+                    <p class="error-text" role="alert">Couldn’t load the app. Check your signal and try again.</p>
+                    <button type="button" class="btn btn--secondary" onclick="location.reload()">Reload</button>
+                </div>`;
+        }
+    </script>
+    <script type="module" src="js/app.js?v=850cce34" onerror="loadFailed()"></script>
 </head>
 <body>
     <main id="app" class="app"><p class="boot">Loading…</p></main>
