@@ -658,6 +658,11 @@ function editChanged(t) {
     return !!set && (e.reps !== (set.reps ?? null) || e.weight.trim() !== formatWeight(set.weight));
 }
 
+/** False if the set being edited was changed and the user chose to keep editing it. */
+function mayCloseEdit(t) {
+    return !editChanged(t) || confirm('Discard your changes to this set?');
+}
+
 function setValues(src) {
     return { reps: src.reps, weight: parseWeight(src.weight) };
 }
@@ -686,6 +691,7 @@ const trainingActions = {
 
     addExercise(name) {
         const t = state.get().training;
+        if (!mayCloseEdit(t)) return updateTraining({});   // draws the list again, with nothing picked
         if (!t.sets.some(x => x.exercise === name) && !t.pending.includes(name)) {
             updateTraining({ pending: [...t.pending, name] }, { quiet: true });
         }
@@ -705,9 +711,7 @@ const trainingActions = {
         updateTraining({ pending: t.pending.filter(p => p !== name), open: t.open === name ? null : t.open });
     },
     openExercise(name) {
-        const t = state.get().training;
-        if (editChanged(t) && !confirm('Discard your changes to this set?')) return;
-        openExercise(name);
+        if (mayCloseEdit(state.get().training)) openExercise(name);
     },
 
     stepReps: (target, delta) => updateTraining(patchValues(target, v => ({ reps: stepReps(v.reps, delta) }))),
@@ -771,7 +775,7 @@ const trainingActions = {
     editSet(trainingId) {
         const t = state.get().training;
         if (t.editing?.trainingId === trainingId) return;
-        if (editChanged(t) && !confirm('Discard your changes to this set?')) return;
+        if (!mayCloseEdit(t)) return;
         const set = t.sets.find(x => x.trainingId === trainingId);
         if (!set) return;
         updateTraining({

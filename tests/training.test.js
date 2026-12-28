@@ -150,6 +150,35 @@ async function failedMove() {
     eq('#56 same date: no move is sent', moves() - before, 0);
 }
 
+// #57: Add Exercise asks before discarding a changed set edit.
+async function addExerciseWhileEditing() {
+    await newTraining('Squat');
+    await logSet(5, 120);
+    const id = db.sessions.at(-1).session_id;
+    $('.set-row').click();
+    type($('#weight-edit'), '125');
+    asked = 0; answer = false;
+    change($('.training__add select'), 'Deadlift');
+    await sleep(50);
+    eq('#57 asks first', asked, 1);
+    eq('#57 cancelling keeps the edit', [openName(), $('#weight-edit')?.value], ['Squat', '125']);
+    check('#57 cancelling doesn’t add the exercise', !$$('.training__row, .training__name').some(r => /Deadlift/.test(r.textContent)));
+    eq('#57 cancelling resets the list, so it can be picked again', $('.training__add select').value, '');
+    answer = true;
+    change($('.training__add select'), 'Deadlift');
+    await sleep(50);
+    eq('#57 saying yes adds it', [asked, openName(), setsOf(id)[0].weight], [2, 'Deadlift', 120]);
+
+    // An unchanged edit doesn't ask.
+    $('.training__row').click();
+    $('.set-row').click();
+    asked = 0;
+    change($('.training__add select'), 'Bench Press');
+    await sleep(50);
+    eq('#57 an unchanged edit doesn’t ask', [asked, openName()], [0, 'Bench Press']);
+}
+
 finish(async () => {
     await failedMove();
+    await addExerciseWhileEditing();
 });
