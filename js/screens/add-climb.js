@@ -14,6 +14,7 @@ import { topbar } from '../components/topbar.js';
 import { stepper } from '../components/stepper.js';
 import { loadError } from '../components/load-error.js';
 import { confirmSheet } from '../components/confirm-sheet.js';
+import { climbName } from '../logic/format.js';
 import { GRADES } from '../logic/grades.js';
 import { SEND_STATUSES } from '../fields.js';
 
@@ -75,7 +76,7 @@ export function render(container, data, actions) {
         // replaceChildren (unlike h) would print a bare `false`, so add the sheet only when open.
         ...(f.confirmingDelete ? [confirmSheet({
             title: 'Delete this climb?',
-            text: `${f.original.boulderName}${f.original.grade ? ` (${f.original.grade})` : ''} will be deleted. This can’t be undone.`,
+            text: `${climbName(f.original.boulderName, f.original.grade)}${f.original.grade ? ` (${f.original.grade})` : ''} will be deleted. This can’t be undone.`,
             confirmLabel: 'Delete Climb',
             busy: f.deleting,
             onConfirm: actions.confirmDelete,

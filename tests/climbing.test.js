@@ -89,6 +89,71 @@ async function startingLocation() {
     }
 }
 
+// #60: an unnamed climb is named after its grade, also when that changes.
+async function unnamedClimb() {
+    const session = db.sessions.findLast(s => s.session_type === 'climbing' && climbsOf(s.session_id).length >= 2);
+    const id = session.session_id;
+    const [first, second] = climbsOf(id);
+    first.boulder_name = 'Unnamed V5';
+    first.grade = 'V5';
+    second.boulder_name = 'Unnamed V5';   // typed, or kept from another grade
+    second.grade = 'V2';
+    const stored = (climb) => db.climbs.find(c => c.climb_id === climb.climb_id);
+    const nameField = () => $('#climb-name');
+    async function edit(climb) {
+        await home();
+        location.hash = `#/session/${id}/climb/${climb.climb_id}`;
+        await until(nameField);
+        clear();
+    }
+    async function save() {
+        saveBtn().click();
+        await until(lastStatus);
+        await until(() => !nameField());
+    }
+
+    let asked = 0;
+    window.confirm = () => { asked++; return true; };
+    await edit(first);
+    eq('#60 its name field is blank', nameField().value, '');
+    $('.topbar__close').click();
+    await until(() => !nameField());
+    eq('#60 opening it isn’t a change', asked, 0);
+
+    await edit(first);
+    change($('#climb-grade'), 'V6');
+    await save();
+    eq('#60 a new grade: the name follows', [stored(first).boulder_name, stored(first).grade], ['Unnamed V6', 'V6']);
+    check('#60 and the message says so', /^Unnamed V6 saved/.test(lastStatus()), lastStatus());
+
+    await edit(first);
+    nameField().value = 'The Arete';
+    nameField().dispatchEvent(new Event('input'));
+    await save();
+    await edit(first);
+    eq('#60 a typed name is shown', nameField().value, 'The Arete');
+    change($('#climb-grade'), 'V7');
+    await save();
+    eq('#60 a typed name stays', [stored(first).boulder_name, stored(first).grade], ['The Arete', 'V7']);
+
+    await edit(second);
+    eq('#60 a name with another grade is shown', nameField().value, 'Unnamed V5');
+    change($('#climb-grade'), 'V3');
+    await save();
+    eq('#60 and stays', [stored(second).boulder_name, stored(second).grade], ['Unnamed V5', 'V3']);
+
+    // Deleting names it.
+    Object.assign(stored(first), { boulder_name: 'Unnamed V7', grade: 'V7' });
+    await edit(first);
+    byText('button', 'Delete Climb').click();
+    await until(() => $('.sheet'));
+    check('#60 the delete question names it', /^Unnamed V7 \(V7\) will be deleted/.test($('.sheet__text').textContent), $('.sheet__text').textContent);
+    $('.sheet .btn--danger').click();
+    await until(lastStatus);
+    eq('#60 so does the message', lastStatus(), 'Unnamed V7 deleted');
+}
+
 finish(async () => {
     await startingLocation();
+    await unnamedClimb();
 });

@@ -889,11 +889,15 @@ const BLANK_CLIMB = {
     isProject: false, performanceHighlight: false, notes: '',
 };
 
-/** The form's editable values for a saved climb. v1 climbs may have empty grade, status or attempts. */
+/**
+ * The form's editable values for a saved climb. v1 climbs may have empty grade, status or attempts.
+ * The name an unnamed climb was given shows as blank, so saving names it after its grade again.
+ */
 function climbValues(climb) {
+    const unnamed = climb.boulderName === climbName('', climb.grade);
     return {
         grade: climb.grade || '',
-        boulderName: climb.boulderName || '',
+        boulderName: unnamed ? '' : climb.boulderName || '',
         sendStatus: climb.sendStatus || '',
         attempts: climb.attempts ?? 1,
         isProject: !!climb.isProject,
@@ -1047,7 +1051,7 @@ const addClimbActions = {
         try {
             await writing(f.sessionId, db.deleteClimb(f.climbId));
             patchSessionClimbs(f.sessionId, list => list.filter(c => c.climbId !== f.climbId));
-            showStatus(`${f.original.boulderName} deleted`);
+            showStatus(`${climbName(f.original.boulderName, f.original.grade)} deleted`);
             if (onClimbForm(f.key)) leaveClimbForm();
         } catch (err) {
             if (onClimbForm(f.key)) updateForm({ deleting: false, confirmingDelete: false });
