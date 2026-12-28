@@ -16,8 +16,9 @@ const PLUS = 'M12 5v14M5 12h14';
 
 /**
  * value: a number or null; onChange(newValue), clamped to min..max.
- * Or, for values that aren't plain integers: onStep(delta) and canDecrease.
+ * Or, for values that aren't plain integers: onStep(delta) and canDecrease(value).
  * input: { id, onInput(text), label } to make the value a typed text box (value is then its text).
+ * Typing doesn't re-render the screen, so the minus button is kept up to date here.
  */
 export function stepper({
     label, value, min = 0, max = Infinity, step = 1, onChange = null,
@@ -25,7 +26,7 @@ export function stepper({
     layout = 'row', noun = label.toLowerCase(), lessLabel = null, moreLabel = null,
 }) {
     const stepBy = onStep || ((delta) => onChange(Math.min(max, Math.max(min, (value ?? min) + delta))));
-    const decreaseOk = canDecrease ?? (value !== null && value > min);
+    const decreaseOk = canDecrease || ((v) => v !== null && v > min);
     const increaseOk = onStep ? true : (value === null || value < max);
 
     const valueEl = input
@@ -33,13 +34,16 @@ export function stepper({
             id: input.id, class: 'stepper__value stepper__input mono', type: 'text',
             inputmode: 'decimal', autocomplete: 'off', value: value ?? '',
             'aria-label': input.label || label,
-            onInput: (e) => input.onInput(e.target.value),
+            onInput: (e) => {
+                input.onInput(e.target.value);
+                minus.disabled = !decreaseOk(e.target.value);
+            },
         })
         : h('span', { class: 'stepper__value mono', 'aria-live': 'polite' }, value ?? '–');
 
     const minus = h('button', {
         type: 'button', class: 'stepper__btn', 'aria-label': lessLabel || `Fewer ${noun}`,
-        disabled: !decreaseOk, onClick: () => stepBy(-step),
+        disabled: !decreaseOk(value), onClick: () => stepBy(-step),
     }, icon(MINUS));
     const plus = h('button', {
         type: 'button', class: 'stepper__btn', 'aria-label': moreLabel || `More ${noun}`,

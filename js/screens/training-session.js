@@ -202,12 +202,11 @@ function setRow(n, set, s, actions) {
 }
 
 function weightStepper(target, text, actions, layout) {
-    const n = parseWeight(text);
     return stepper({
         label: 'Weight (lb)', value: text, layout,
         input: { id: `weight-${target}`, label: 'Weight in pounds', onInput: (t) => actions.typeWeight(target, t) },
         onStep: (delta) => actions.stepWeight(target, delta),
-        canDecrease: Number.isFinite(n) && n > 0,
+        canDecrease: (t) => parseWeight(t) > 0,
         lessLabel: '1 lb less', moreLabel: '1 lb more',
     });
 }
@@ -216,7 +215,7 @@ function repsStepper(target, reps, actions, layout) {
     return stepper({
         label: 'Reps', value: reps, min: 1, layout,
         onStep: (delta) => actions.stepReps(target, delta),
-        canDecrease: reps !== null && reps > 1,
+        canDecrease: (n) => n !== null && n > 1,
     });
 }
 

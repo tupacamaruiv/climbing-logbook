@@ -178,7 +178,32 @@ async function addExerciseWhileEditing() {
     eq('#57 an unchanged edit doesn’t ask', [asked, openName()], [0, 'Bench Press']);
 }
 
+// #62: the weight's minus button follows what's typed.
+async function minusAfterTyping() {
+    await newTraining('Squat');
+    type($('#weight-entry'), '');
+    $('.training__entry [aria-label="More reps"]').click();   // draws the screen with a blank weight
+    check('#62 blank: minus is off', minus('entry').disabled);
+    type($('#weight-entry'), '100');
+    check('#62 typed: minus is on', !minus('entry').disabled);
+    minus('entry').click();
+    eq('#62 and it works', $('#weight-entry').value, '99');
+    type($('#weight-entry'), '0');
+    check('#62 typed 0: minus is off', minus('entry').disabled);
+    type($('#weight-entry'), '100');
+    await logSet();
+    $('.set-row').click();
+    type($('#weight-edit'), '');
+    $('.set-edit [aria-label="More reps"]').click();
+    check('#62 editing, blank: minus is off', minus('edit').disabled);
+    type($('#weight-edit'), '50');
+    minus('edit').click();
+    eq('#62 editing: minus works after typing', $('#weight-edit').value, '49');
+    await done();
+}
+
 finish(async () => {
     await failedMove();
     await addExerciseWhileEditing();
+    await minusAfterTyping();
 });
