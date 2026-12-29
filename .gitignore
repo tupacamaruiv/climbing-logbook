@@ -7,3 +7,5 @@ nul
 **/nul
 # Claude Code local settings (machine-specific permissions)
 .claude/
+# Database exports hold personal data and this repo is public
+backups/

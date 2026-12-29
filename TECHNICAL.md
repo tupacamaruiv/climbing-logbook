@@ -27,7 +27,7 @@ How My Logbook works and why, for whoever changes it next. [README.md](README.md
 ```
 
 - **App:** plain HTML, CSS and ES modules. There is no framework, build step or `package.json`; the files in the repo are the files the browser runs.
-- **Hosting:** GitHub Pages serves the root of `main`, so merging to `main` publishes. The rest of the repo, such as `tests/` and `backups/`, is published with it.
+- **Hosting:** GitHub Pages serves the root of `main`, so merging to `main` publishes. The rest of the repo, such as `tests/`, is published with it.
 - **Data and sign-in:** a Supabase Postgres database, reached through supabase-js, which loads from jsDelivr.
 - **Scope:** one user, on a phone, online. There is no offline mode, and there are no charts or statistics.
 
@@ -57,7 +57,6 @@ v2/index.html            forwards old /v2/ links to the root, keeping the #/... 
 tools/stamp.py           file stamps and preload links
 tests/                   the tests, with a fake database and made-up data
 docs/v2-migration.sql    the last database migration (both parts have run)
-backups/                 JSON snapshots of the database
 .github/workflows/       CI
 ```
 
@@ -347,7 +346,7 @@ This needs Python 3.10 or later, and Edge or Chrome. If the browser isn't found,
 
 `run.py` copies the app to a temporary folder and opens each test file in its own page, in a hidden browser. There, `fake-supabase.js` takes the place of supabase-js, and nothing is loaded from other sites. **The tests never reach the real database.** `logic.test.js` checks the plain functions and the router without starting the app.
 
-The data in `seed.js` is made up. Keep it that way: the repo is public, so never copy in real entries or anything from `backups/`.
+The data in `seed.js` is made up. Keep it that way: the repo is public, so never copy in real entries or anything from a database backup.
 
 ### The fake database
 
@@ -398,7 +397,7 @@ ORDER BY date DESC, created_at;
 
 `sessions` holds both types, so filter on `session_type` when counting or averaging sessions.
 
-[backups/](backups/README.md) has JSON snapshots of all five tables. Take one before any migration or bulk edit. When restoring:
+Database backups are kept outside the repo, never in it, because the repo is public. Take a JSON snapshot of all five tables before any migration or bulk edit. When restoring:
 
 - **Don't delete a session in order to replace it.** That also deletes its climbs or sets.
 - **Restore `locations` and `exercises` first, then `sessions`, then `climbs` and `training`,** because each step refers to the one before.
